@@ -12,7 +12,7 @@ class ShortcutTest {
         val actions = Regex("android:action=\"([^\"]+)\"").findAll(xml).map { it.groupValues[1] }.toList()
         assertEquals(Shortcut.entries, actions.map(Shortcut::of))
         // The same package and screen as the app's own, or the launcher starts nothing.
-        assertEquals(Shortcut.entries.size, Regex("targetPackage=\"app.aerimusic.android\"").findAll(xml).count())
+        assertEquals(Shortcut.entries.size, Regex("targetPackage=\"app.hear.music\"").findAll(xml).count())
         assertEquals(Shortcut.entries.size, Regex("targetClass=\"io.github.grapedjuice.ytmrs.MainActivity\"").findAll(xml).count())
     }
 

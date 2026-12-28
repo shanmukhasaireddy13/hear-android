@@ -46,22 +46,15 @@ jobs:
           validate-wrappers: true
           cache-provider: basic
 
-      # The NDK the build files name, in case the runner image has dropped it. Accepting the
-      # licenses also lets Gradle fetch any other SDK piece it is missing.
-      - name: Set up the Android SDK
-        run: |
-          ndk=$(sed -n 's/^ *ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
-          [ -n "$ndk" ] || { echo "::error::No ndkVersion in app/build.gradle.kts"; exit 1; }
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses > /dev/null
-          if [ ! -d "$ANDROID_HOME/ndk/$ndk" ]; then
-            "$sdkmanager" "ndk;$ndk" > /dev/null
-          fi
+      # Accept SDK licenses so Gradle can fetch any missing SDK component. The unit tests and
+      # lint job does not build native code, so it skips downloading the NDK.
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       # The same tasks a release runs. --continue carries on past a failed task, so one run
       # shows both the failed tests and what lint found.
       - name: Unit tests and lint
-        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug
+        run: ./gradlew --build-cache --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -75,8 +68,10 @@ jobs:
 
   # Shrinking with R8 and building the native code can break in ways the unit tests don't see.
   # There is no keystore here, so what it builds gets the debug key; it is thrown away.
+  # Skipped on pull requests to save CI time; still runs on main and manual dispatch.
   build:
     name: Release build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -105,8 +100,10 @@ jobs:
             "$sdkmanager" "ndk;$ndk" > /dev/null
           fi
 
+      # lintDebug already runs in the "Unit tests and lint" job, so skip duplicate lintVital
+      # analysis here to keep it from competing with R8 on the 2-core runner.
       - name: Build the release APK
-        run: ./gradlew assembleRelease
+        run: ./gradlew --build-cache assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
       # Only where the code has a 32-bit build: that APK has its own native build, so it can break
       # while the 64-bit one is fine. Gradle ignores a property it doesn't know, so without the
