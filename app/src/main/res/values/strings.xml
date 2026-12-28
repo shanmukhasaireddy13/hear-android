@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Aeri</string>
+    <string name="app_name">Hear</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="next">Next</string>
@@ -303,7 +303,7 @@
     <string name="set_storage">Downloads and storage</string>
     <string name="set_storage_detail">Downloads, download quality, image and lyrics caches</string>
     <string name="set_about">About</string>
-    <string name="set_about_detail">Aeri %1$s · open source</string>
+    <string name="set_about_detail">Hear %1$s · open source</string>
     <string name="audio_quality">Audio quality</string>
     <string name="audio_quality_detail">High is 256 kbps instead of 128 kbps, for accounts with YouTube Premium. Data saver picks the smaller streams. Applies from the next song.</string>
     <string name="quality_high">High</string>
@@ -358,7 +358,7 @@
     <string name="license_unicode">Unicode License V3</string>
     <string name="license_text_failed">This text couldn\'t be read.</string>
     <string name="source_code">Source code</string>
-    <string name="about_note">Aeri is free software, made by its contributors. It isn\'t made by or connected to Google or YouTube.</string>
+    <string name="about_note">Hear is free, open-source software. It isn\'t made by or connected to Google or YouTube.</string>
 
     <!-- Uploads -->
     <string name="no_uploads">Songs you upload to YouTube Music show up here. Tap Upload to add some from this phone.</string>
@@ -422,7 +422,7 @@
     <!-- Listen together (a jam). -->
     <string name="jam">Jam</string>
     <string name="nav_listen_together">Listen together</string>
-    <string name="jam_intro">Start a jam and friends hear what you play, at the same moment. Everyone listens on their own Aeri, and anyone can add songs.</string>
+    <string name="jam_intro">Start a jam and friends hear what you play, at the same moment. Everyone listens on their own Hear, and anyone can add songs.</string>
     <string name="jam_start">Start a jam</string>
     <string name="jam_guest">Guest</string>
     <string name="jam_name">Your name</string>
@@ -589,7 +589,7 @@
     <string name="prevent_clipping_detail">Turn everything down by as much as the bands boost, so loud songs are less likely to crackle.</string>
     <string name="grp_speed">Speed and effects</string>
     <string name="speed_and_effects">Speed and effects</string>
-    <string name="speed_and_effects_detail">Play songs faster or slower, in another key or with reverb, also from the menu in Now Playing. Lyrics stay in time. Back to normal each time Aeri starts.</string>
+    <string name="speed_and_effects_detail">Play songs faster or slower, in another key or with reverb, also from the menu in Now Playing. Lyrics stay in time. Back to normal each time Hear starts.</string>
     <string name="speed">Speed</string>
     <string name="keep_pitch">Keep the pitch</string>
     <string name="keep_pitch_detail">Faster or slower without sounding higher or lower. Off, the pitch changes with the speed, like a record.</string>
@@ -611,10 +611,10 @@
     <string name="set_connections_detail">Scrobble what you play</string>
     <string name="lastfm">Last.fm</string>
     <string name="lastfm_connected">Scrobbling what you play to %1$s\'s profile.</string>
-    <string name="lastfm_allow">Allow Aeri on the Last.fm page that opened in your browser.</string>
+    <string name="lastfm_allow">Allow Hear on the Last.fm page that opened in your browser.</string>
     <string name="lastfm_not_allowed">Last.fm wasn\'t allowed in time</string>
     <string name="lastfm_detail">Scrobble what you play to your Last.fm profile.</string>
-    <string name="lastfm_unavailable">Last.fm isn\'t available in this build of Aeri.</string>
+    <string name="lastfm_unavailable">Last.fm isn\'t available in this build of Hear.</string>
     <string name="lastfm_signed_out">Last.fm signed you out. Connect it again in Settings to keep scrobbling.</string>
     <string name="lastfm_no_browser">no app on this phone can open the Last.fm page</string>
     <string name="connect">Connect</string>

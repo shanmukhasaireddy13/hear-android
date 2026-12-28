@@ -1,6 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The app icon's ghost, the desktop logo, on the icon's own background color. Inset so all of
-     it is inside the 66 of 108 circle that every launcher shape shows. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ghost"
-    android:inset="22%" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1536" android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <path android:strokeColor="#FF2D37" android:strokeWidth="60"
+            android:strokeLineCap="round"
+            android:pathData="M209 630V519A303 303 0 0 1 815 519V630" />
+        <path android:strokeColor="#FF2D37" android:strokeWidth="112"
+            android:strokeLineCap="round"
+            android:pathData="M235 600V748M789 600V748" />
+        <path android:strokeColor="#FF2D37" android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:pathData="M338 599V749M686 599V749" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="49"
+            android:strokeLineCap="round"
+            android:pathData="M397 521C397 449 444 399 512 399C580 399 627 449 627 514C627 584 573 604 560 665C549 719 520 752 476 752C440 752 416 730 408 699" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="43"
+            android:strokeLineCap="round"
+            android:pathData="M470 535C470 496 488 475 515 475C538 475 554 492 554 514C554 549 520 555 511 589Q503 623 472 616" />
+    </group>
+</vector>

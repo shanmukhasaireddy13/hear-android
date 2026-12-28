@@ -29,7 +29,7 @@
 
     <!-- The sheet before a backup is restored -->
     <string name="restore_title">Restore this backup?</string>
-    <string name="restore_made">Made %1$s with Aeri %2$s</string>
+    <string name="restore_made">Made %1$s with Hear %2$s</string>
     <string name="restore_body">Your settings, liked songs and playlists on this phone are replaced by the ones in it. Listening history is added together. The app starts again, and you can undo this for a week.</string>
     <string name="restore_signs_in">It has sign-ins: this phone will use the accounts in it.</string>
     <string name="restore_adds_sources">It adds audio sources, which songs can then play from: %1$s.</string>
@@ -52,8 +52,8 @@
     <string name="toast_restore_not_undone">The restore can\'t be undone right now, so nothing was changed. Free up some space, then try again.</string>
     <string name="toast_restore_half_back">Not everything is back the way it was yet. Free up some space, then undo the restore again.</string>
     <string name="toast_restore_failed">The backup couldn\'t be restored. Everything is as it was.</string>
-    <string name="backup_not_one">That file isn\'t an Aeri backup.</string>
-    <string name="backup_newer">That backup is from a newer version of Aeri. Update the app, then try again.</string>
+    <string name="backup_not_one">That file isn\'t an Hear backup.</string>
+    <string name="backup_newer">That backup is from a newer version of Hear. Update the app, then try again.</string>
     <string name="backup_damaged">That backup is damaged, so nothing was changed.</string>
     <string name="backup_too_big">That file is too big to be a backup.</string>
     <string name="backup_unreachable">Couldn\'t reach the file or folder. Check that it\'s still there and there is room.</string>

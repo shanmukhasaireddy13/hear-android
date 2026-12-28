@@ -2,7 +2,7 @@
 <resources>
     <!-- Recognizing the song around the phone: the sheet, the button in Search and the Quick Settings tile. -->
     <string name="recognize">Recognize a song</string>
-    <string name="recognize_why">Aeri listens with the microphone for up to 12 seconds to find out what is playing. Nothing is recorded, and the sound never leaves your phone. Only a fingerprint of it goes to Shazam: a few kilobytes that can\'t be turned back into sound.</string>
+    <string name="recognize_why">Hear listens with the microphone for up to 12 seconds to find out what is playing. Nothing is recorded, and the sound never leaves your phone. Only a fingerprint of it goes to Shazam: a few kilobytes that can\'t be turned back into sound.</string>
     <string name="recognize_allow">Allow the microphone</string>
     <string name="recognize_hint">Hold your phone near the music.</string>
     <string name="recognize_listen">Listen</string>

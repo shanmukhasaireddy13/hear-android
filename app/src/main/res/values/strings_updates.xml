@@ -8,7 +8,7 @@
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_nightly">Nightly</string>
     <!-- A newer version as a row's title, with one of the lines below under it. -->
-    <string name="update_name">Aeri %1$s</string>
+    <string name="update_name">Hear %1$s</string>
     <string name="update_out">A new version is out.</string>
     <string name="update_to_download">A new version is out (%1$s).</string>
     <!-- How much is here, of how much. -->

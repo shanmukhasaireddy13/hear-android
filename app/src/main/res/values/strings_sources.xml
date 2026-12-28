@@ -2,7 +2,7 @@
 <resources>
     <!-- Settings › Sources: audio sources of the user's own. Only a source's name and host are ever shown, never its address. -->
     <string name="sources">Sources</string>
-    <string name="sources_none">Add an audio source of your own, and songs play from it when it has them. Aeri doesn\'t provide any sources.</string>
+    <string name="sources_none">Add an audio source of your own, and songs play from it when it has them. Hear doesn\'t provide any sources.</string>
     <string name="sources_row_none">Play songs from audio sources of your own</string>
     <string name="sources_row_off">All switched off</string>
     <!-- Sources a backup brought back without their address. In the first, %1$s is their names. -->
@@ -23,7 +23,7 @@
     <string name="sources_add_note">The address is kept encrypted on this phone, with a key from the Android Keystore.</string>
     <string name="sources_checking">Checking…</string>
     <string name="sources_confirm">Add this source?</string>
-    <string name="sources_confirm_body">%1$s (%2$s) will be sent the title and artist of the songs you play and the ones up next, and of the ones you download if you switch on Download from sources, and can see your IP address. Aeri doesn\'t provide or check sources. Only add ones you trust and have the right to use.</string>
+    <string name="sources_confirm_body">%1$s (%2$s) will be sent the title and artist of the songs you play and the ones up next, and of the ones you download if you switch on Download from sources, and can see your IP address. Hear doesn\'t provide or check sources. Only add ones you trust and have the right to use.</string>
     <string name="sources_confirm_do">Add source</string>
     <string name="sources_added">Added %1$s (%2$s).</string>
     <string name="sources_removed">Removed %1$s</string>
@@ -33,7 +33,7 @@
     <string name="sources_unreachable">Couldn\'t connect to that address. It may be down, or blocked by your network or internet provider.</string>
     <string name="sources_not_one">That address didn\'t answer as a source does.</string>
     <string name="sources_no_search">That source can\'t look up songs, so it can\'t be used.</string>
-    <string name="sources_declined">This source doesn\'t accept requests from Aeri.</string>
+    <string name="sources_declined">This source doesn\'t accept requests from Hear.</string>
     <string name="sources_already">That source is already in your list.</string>
     <string name="sources_needs_network">This source is on your home network. Allow access to your local network to use it.</string>
     <string name="sources_allow_network">Allow local network access</string>

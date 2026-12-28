@@ -11,6 +11,6 @@
         <item quantity="one">%d release</item>
         <item quantity="other">%d releases</item>
     </plurals>
-    <string name="releases_notices_off">Notifications for Aeri are turned off in Android\'s settings</string>
+    <string name="releases_notices_off">Notifications for Hear are turned off in Android\'s settings</string>
     <string name="followed_releases_empty">New albums, singles and EPs from the artists you follow show up here.</string>
 </resources>

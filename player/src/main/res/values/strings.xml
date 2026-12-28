@@ -17,6 +17,6 @@
 
     <!-- The notification once an update is downloaded. -->
     <string name="updates_channel">App updates</string>
-    <string name="update_notice_title">Aeri %1$s is ready to install</string>
+    <string name="update_notice_title">Hear %1$s is ready to install</string>
     <string name="update_notice_text">Tap to see what\'s new and install it.</string>
 </resources>

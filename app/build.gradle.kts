@@ -108,13 +108,13 @@ androidComponents {
 android {
     namespace = "io.github.grapedjuice.ytmrs"
     // The NDK the :solver module builds with: also strips its library when the APK is packed.
-    ndkVersion = "27.3.13750724"
+    ndkVersion = "27.1.12297006"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "app.aerimusic.android"
+        applicationId = "app.hear.music"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode

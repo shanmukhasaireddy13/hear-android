@@ -2,8 +2,8 @@
 <resources>
     <!-- Settings > Theme -->
     <string name="set_theme">Theme</string>
-    <string name="look_aeri">Aeri</string>
-    <string name="look_aeri_detail">Pure black, with the album art\'s colors</string>
+    <string name="look_aeri">Hear</string>
+    <string name="look_aeri_detail">Dark theme glowing with the album art\'s colors</string>
     <string name="look_material">Material You</string>
     <string name="look_material_detail">Android\'s own design, in colors that match your phone</string>
     <string name="look_material_detail_old">Android\'s own design, in the album art\'s colors</string>

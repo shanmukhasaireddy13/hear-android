@@ -144,13 +144,13 @@ internal object LyricsCard {
         }
     }
 
-    /** The app's ghost and its name after it, from [top]. */
+    /** The Hear mark and its name after it, from [top]. */
     private fun mark(context: Context, canvas: Canvas, top: Float, ink: Int) {
-        ContextCompat.getDrawable(context, R.drawable.ghost_mono)?.mutate()?.let { ghost ->
-            ghost.setTint(ink)
-            ghost.alpha = 230
-            ghost.setBounds(MARGIN.toInt(), top.toInt(), (MARGIN + MARK).toInt(), (top + MARK).toInt())
-            ghost.draw(canvas)
+        ContextCompat.getDrawable(context, R.drawable.ic_hear_mark_mono)?.mutate()?.let { mark ->
+            mark.setTint(ink)
+            mark.alpha = 230
+            mark.setBounds(MARGIN.toInt(), top.toInt(), (MARGIN + MARK).toInt(), (top + MARK).toInt())
+            mark.draw(canvas)
         }
         val name = paint(40f, bold, ink, 0.9f)
         canvas.drawText(context.getString(R.string.app_name), MARGIN + MARK + 16f, top + MARK / 2 - (name.descent() + name.ascent()) / 2, name)

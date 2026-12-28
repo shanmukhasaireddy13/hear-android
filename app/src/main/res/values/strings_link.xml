@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aeri on the computers this phone is paired with. -->
+<!-- Hear on the computers this phone is paired with. -->
 <resources>
     <!-- In the "Play on" sheet: the paired computers, and what each plays. -->
     <string name="link_computers">Computers</string>
@@ -43,8 +43,8 @@
     <string name="link_page">Computer</string>
     <!-- What the search in Settings calls the switch "Share my sources with (computer)". -->
     <string name="find_share_sources">Share my sources with a computer</string>
-    <string name="link_row">Control Aeri on your computer, and keep the two in sync</string>
-    <string name="link_page_note">Control Aeri on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
+    <string name="link_row">Control Hear on your computer, and keep the two in sync</string>
+    <string name="link_page_note">Control Hear on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
     <string name="link_connected">Connected</string>
     <string name="link_try_again">Try again</string>
     <string name="link_in_sync">In sync</string>
@@ -56,13 +56,13 @@
     <string name="link_share_sources">Share my sources with %1$s</string>
     <string name="link_share_sources_detail">Sends your sources\' addresses, with any key in them, to %1$s over the encrypted connection.</string>
     <string name="link_share_sources_off">It\'s off until you turn it on, here and on %1$s, because anyone who has an address can use that source.</string>
-    <string name="link_share_sources_there">Turn it on in Aeri on %1$s too.</string>
+    <string name="link_share_sources_there">Turn it on in Hear on %1$s too.</string>
     <plurals name="link_share_sources_left_out">
         <item quantity="one">%1$d source on this phone itself is left out.</item>
         <item quantity="other">%1$d sources on this phone itself are left out.</item>
     </plurals>
     <string name="link_forget">Forget</string>
-    <string name="link_not_forgotten">Couldn\'t forget %1$s for good, so it will be back the next time Aeri starts.</string>
+    <string name="link_not_forgotten">Couldn\'t forget %1$s for good, so it will be back the next time Hear starts.</string>
     <string name="link_forget_ask">Forget %1$s?</string>
     <string name="link_forget_body">This phone won\'t connect to %1$s until you pair them again. What they had in sync stays on both. To take the phone off the computer\'s list, choose Forget there too.</string>
 
@@ -70,9 +70,9 @@
     <string name="link_pair">Pair a computer</string>
     <string name="link_pair_do">Pair</string>
     <string name="link_pairing">Pairing</string>
-    <string name="link_allow_detail">Aeri looks for your computer on your network. Android asks you to allow that.</string>
+    <string name="link_allow_detail">Hear looks for your computer on your network. Android asks you to allow that.</string>
     <string name="link_looking">Looking for computers</string>
-    <string name="link_none_found">No computer found. In Aeri on your computer, turn on Settings › Connections › Aeri on your phone. Guest networks often keep devices apart.</string>
+    <string name="link_none_found">No computer found. In Hear on your computer, turn on Settings › Connections › Hear on your phone. Guest networks often keep devices apart.</string>
     <string name="link_no_other_found">No other computer found.</string>
     <string name="link_address">Or type its address</string>
     <string name="link_address_wrong">That\'s not an address. It looks like 192.168.1.20.</string>

@@ -5,7 +5,7 @@
 
     <string name="tip_battery">Does the music stop by itself?</string>
     <!-- "Unrestricted" is what Android calls it on the page the button opens. -->
-    <string name="tip_battery_words">Your phone limits Aeri in the background. Under App info, set its battery use to Unrestricted.</string>
+    <string name="tip_battery_words">Your phone limits Hear in the background. Under App info, set its battery use to Unrestricted.</string>
     <string name="tip_battery_button">Open App info</string>
 
     <string name="tip_data">Use less mobile data?</string>
