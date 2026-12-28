@@ -47,7 +47,12 @@ class SpotifyPlaylist(private val http: OkHttpClient) {
 
     /** Where a short link from the app's Share button goes. */
     private suspend fun followed(link: String): String? = ask(Request.Builder().url(link)) { r ->
-        idIn(r.request.url.toString()) ?: idIn(text(r))
+        idIn(r.request.url.toString()) ?: run {
+            val body = text(r)
+            idIn(body) ?: idIn(body.replace("\\/", "/")) ?: idIn(
+                body.replace("%2F", "/", ignoreCase = true).replace("%3A", ":", ignoreCase = true),
+            )
+        }
     }
 
     private class All(val songs: List<WantedSong>, val unread: Int, val others: Int, val skipped: Int)
@@ -105,7 +110,7 @@ class SpotifyPlaylist(private val http: OkHttpClient) {
             val wait = try {
                 http.newCall(r).await(15_000).use { res ->
                     if (res.isSuccessful || res.code == 404) return read(res)
-                    if (res.code != 429 && res.code < 500) throw ImportError(ImportProblem.NotPublic)
+                    if (res.code != 429 && res.code < 500) throw ImportError(ImportProblem.NotPublic, code = "HTTP ${res.code}")
                     (res.header("Retry-After")?.toLongOrNull() ?: 2L).coerceIn(1, 10)
                 }
             } catch (e: CancellationException) {
@@ -139,7 +144,7 @@ class SpotifyPlaylist(private val http: OkHttpClient) {
         private const val CONTENTS = "e4b2953f160e58e38ac025d79b5a9b3aceee5c4c716598e9830bfceb69faff5f"
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private val LINK = Regex("""(?:open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?(?:user/[^/\s]+/)?playlist/|spotify:(?:user:[^:\s]+:)?playlist:)([A-Za-z0-9]{22})(?![A-Za-z0-9])""")
-        private val SHORT = Regex("""(?:spotify\.link|spotify\.app\.link)/[A-Za-z0-9]+""")
+        private val SHORT = Regex("""(?:spotify\.link|spotify\.app\.link)/[A-Za-z0-9_-]+""")
 
         /** The playlist's id in [text], a link or a text with one in it. */
         internal fun idIn(text: String): String? = LINK.find(text)?.let { it.groupValues[1] }

@@ -26,6 +26,8 @@ import io.github.grapedjuice.ytmrs.ui.np.CommentDesk
 import io.github.grapedjuice.ytmrs.ui.recognize.RecognizeModel
 import io.github.grapedjuice.ytmrs.ui.settings.FoundSetting
 import io.github.grapedjuice.ytmrs.ui.settings.SettingsTips
+import io.github.grapedjuice.ytmrs.ui.onboarding.OnboardingPrefs
+import io.github.grapedjuice.ytmrs.ui.onboarding.ShowcaseSong
 import io.github.grapedjuice.ytmrs.ui.steps.FirstSteps
 import io.github.grapedjuice.ytmrs.ui.transfer.SpotifyModel
 import io.github.grapedjuice.ytmrs.ui.transfer.importerFor
@@ -157,6 +159,14 @@ class AppModel private constructor(context: Context) {
     internal val settingsTips by lazy { SettingsTips(context, services.playbackPrefs, scope) }
     /** The hints a new listener gets. */
     internal val firstSteps = FirstSteps(context, scope)
+    /** First-run Get started and Showcase onboarding pages. */
+    internal val onboarding = OnboardingPrefs(context, scope)
+
+    /** Resolves a curated showcase track via YouTube Music search so it plays ad-free. */
+    internal suspend fun resolveShowcase(song: ShowcaseSong): Track? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            api.searchSongs(song.query).tracks.firstOrNull()
+        }
     /** The covers on Search's mood tiles. */
     internal val moodCovers by lazy { MoodCovers(context, services.listening.keep, scope) }
     /** Lyrics and their options. */

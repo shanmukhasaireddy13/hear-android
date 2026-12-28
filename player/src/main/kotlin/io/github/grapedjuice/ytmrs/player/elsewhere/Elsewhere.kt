@@ -74,6 +74,16 @@ object ElsewhereLinks {
     /** The link in [word], if it is one of these services'. Look-alike hosts, ports and sign-ins in the address are not. */
     fun parse(word: String): ElsewhereLink? {
         val w = word.trim(*EDGE)
+        SPOTIFY_URI.matchEntire(w)?.let { m ->
+            val kind = m.groupValues[1].lowercase()
+            val id = m.groupValues[2]
+            return when (kind) {
+                "track" -> ElsewhereLink.SpotifyTrack(id)
+                "album" -> ElsewhereLink.SpotifyAlbum(id)
+                "playlist" -> ElsewhereLink.SpotifyPlaylist(id)
+                else -> null
+            }
+        }
         val scheme = w.indexOf("://")
         if (scheme >= 0 && !w.take(scheme).equals("https", ignoreCase = true) && !w.take(scheme).equals("http", ignoreCase = true)) return null
         val rest = (if (scheme >= 0) w.substring(scheme + 3) else w).substringBefore('#')
@@ -87,6 +97,10 @@ object ElsewhereLinks {
 
     private fun parse(host: String, path: List<String>, query: String): ElsewhereLink? = when (host) {
         "open.spotify.com" -> path.filter { !it.startsWith("intl-") && it != "embed" }.let { p ->
+            // /user/<username>/playlist/<id> is still used by older Spotify share links.
+            if (p.size == 4 && p[0] == "user" && p[2] == "playlist" && spotifyId(p[3])) {
+                return@let ElsewhereLink.SpotifyPlaylist(p[3])
+            }
             val id = p.getOrNull(1)?.takeIf { p.size == 2 && spotifyId(it) }
             when {
                 id == null -> null
@@ -96,7 +110,7 @@ object ElsewhereLinks {
                 else -> null
             }
         }
-        "spotify.link" -> code(path)?.let { ElsewhereLink.Short("https://spotify.link/$it") }
+        "spotify.link", "spotify.app.link" -> code(path)?.let { ElsewhereLink.Short("https://$host/$it") }
         "music.apple.com", "geo.music.apple.com" -> apple(path, query)
         "shazam.com" -> {
             // Perhaps after a language: /de-de/song/<id>/<name>.
@@ -139,7 +153,9 @@ object ElsewhereLinks {
     internal fun spotifyId(s: String): Boolean = s.length == 22 && s.all(::plain)
 
     /** A short link's code, when it is all there is in [path]. */
-    private fun code(path: List<String>): String? = path.singleOrNull()?.takeIf { it.length in 4..32 && it.all(::plain) }
+    private fun code(path: List<String>): String? = path.singleOrNull()?.takeIf { it.length in 4..32 && it.all { c -> plain(c) || c == '-' || c == '_' } }
+
+    private val SPOTIFY_URI = Regex("""spotify:(?:user:[^:\s]+:)?(track|album|playlist):([A-Za-z0-9]{22})""", RegexOption.IGNORE_CASE)
 
     private fun handle(s: String): Boolean = s.length in 1..40 && s.all { plain(it) || it == '_' || it == '.' }
 
@@ -272,7 +288,7 @@ class Elsewhere(http: OkHttpClient, private val api: InnerTube) {
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
         val HOSTS = setOf(
-            "open.spotify.com", "spotify.link", "itunes.apple.com", "amp.shazam.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
+            "open.spotify.com", "spotify.link", "spotify.app.link", "itunes.apple.com", "amp.shazam.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
         )
 
         fun allowed(url: HttpUrl): Boolean = url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() && url.host in HOSTS

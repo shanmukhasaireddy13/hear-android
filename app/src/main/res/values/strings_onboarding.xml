@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_start_listening">Start listening</string>
+    <string name="onboarding_import_spotify">Import from Spotify</string>
+
+    <!-- Page 1: Get started -->
+    <string name="onboarding_brand">HEAR</string>
+    <string name="onboarding_welcome_title">Music, without\nthe noise.</string>
+    <string name="onboarding_welcome_body">Pure, ad-free listening — anywhere, anytime. No interruptions, no subscriptions.</string>
+    <string name="onboarding_pill_adfree">Ad-free</string>
+    <string name="onboarding_pill_background">Background play</string>
+    <string name="onboarding_pill_offline">Offline ready</string>
+
+    <!-- Page 2: Showcase -->
+    <string name="onboarding_showcase_title">Hear it for yourself.</string>
+    <string name="onboarding_showcase_body">Ad-free music anywhere, anytime. Tap a track below to play it live — no ads before, between, or after.</string>
+
+    <string name="onboarding_feat_ads_title">Zero ads, ever</string>
+    <string name="onboarding_feat_ads_body">Uninterrupted streaming with no audio or banner ads.</string>
+    <string name="onboarding_feat_anywhere_title">Anywhere, anytime</string>
+    <string name="onboarding_feat_anywhere_body">Background play, downloads, and offline listening on the go.</string>
+    <string name="onboarding_feat_spotify_title">Bring your playlists</string>
+    <string name="onboarding_feat_spotify_body">Import public or personal Spotify playlists in seconds.</string>
+
+    <string name="onboarding_try_heading">PLAY A TRACK</string>
+    <string name="onboarding_now_playing">Playing · %1$s</string>
+    <string name="onboarding_track_offline">Couldn\'t load that song right now. Check your connection and try again.</string>
+</resources>
