@@ -58,7 +58,7 @@ class PlayTile : TileService() {
         val tile = qsTile ?: return
         val playing = now?.playing == true
         tile.state = if (playing) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.icon = Icon.createWithResource(this, PlayerR.drawable.ic_playback)
+        tile.icon = Icon.createWithResource(this, PlayerR.drawable.ic_playback_wave)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.label = getString(R.string.app_name)
             tile.subtitle = now?.title ?: getString(R.string.widget_nothing)

@@ -132,7 +132,7 @@ class PlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback) })
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_playback_wave) })
         services = YtmServices.get(this)
         val player = SwapPlayer(newPlayer(handleAudioFocus = true), main)
         fader = PauseFader(player, main, enabled = { services.playbackPrefs.fadeWhenPausing.value && player.elsewhere == null }, onPause = networkWait::over)
@@ -188,6 +188,12 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED)) publishWaiting()
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                    // Release the network wake lock when playing local/downloaded files to save battery.
+                    val scheme = player.currentMediaItem?.localConfiguration?.uri?.scheme
+                    val local = scheme == "content" || scheme == "file"
+                    (player as? SwapPlayer)?.active?.setWakeMode(if (local) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK)
+                }
             }
         })
         restoreQueue(player)
@@ -828,7 +834,7 @@ class PlaybackService : MediaLibraryService() {
         const val NET_RETRY_MS = 2000L
 
         /** How often the place in the song is saved while playing. */
-        const val SAVE_EVERY_MS = 15_000L
+        const val SAVE_EVERY_MS = 30_000L
 
         /** While a radio is owed: how often to look, how near the end to ask again, and how far apart the asks. */
         const val RADIO_CHECK_MS = 5_000L

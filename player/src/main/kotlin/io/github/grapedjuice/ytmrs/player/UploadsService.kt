@@ -118,7 +118,7 @@ internal object UploadNotice {
         if (!nm.areNotificationsEnabled()) return
         makeChannel(context)
         val notice = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_playback)
+            .setSmallIcon(R.drawable.ic_playback_wave)
             .setContentTitle(context.resources.getQuantityString(R.plurals.songs_not_uploaded, count, count))
             .setContentText(context.getString(R.string.songs_not_uploaded_text))
             .setContentIntent(openApp(context))

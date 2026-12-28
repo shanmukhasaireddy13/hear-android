@@ -95,7 +95,7 @@ internal object UpdateNotice {
             ?.setAction(Updates.ACTION_OPEN)?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             ?.let { PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val notice = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_playback)
+            .setSmallIcon(R.drawable.ic_playback_wave)
             .setContentTitle(context.getString(R.string.update_notice_title, version))
             .setContentText(context.getString(R.string.update_notice_text))
             .setContentIntent(open)

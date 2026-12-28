@@ -84,7 +84,7 @@ internal object ReleaseNotice {
             ?.setAction(Releases.ACTION_OPEN)?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             ?.let { PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val b = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_playback)
+            .setSmallIcon(R.drawable.ic_playback_wave)
             .setContentIntent(open)
             .setAutoCancel(true)
             .setSilent(true)

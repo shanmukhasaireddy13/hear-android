@@ -25,7 +25,7 @@ enum class NotificationButton { Like, Shuffle, Repeat, Radio, Close }
 /** The notification's buttons in the listener's order: [all] of them, and which are [off]. */
 data class ButtonOrder(
     val all: List<NotificationButton> = NotificationButton.entries,
-    val off: Set<NotificationButton> = emptySet(),
+    val off: Set<NotificationButton> = setOf(NotificationButton.Shuffle),
 ) {
     /** The buttons shown, first to last. */
     val shown: List<NotificationButton> get() = all.filter { it !in off }
