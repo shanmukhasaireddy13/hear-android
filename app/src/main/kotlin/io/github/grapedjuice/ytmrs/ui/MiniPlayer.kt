@@ -63,9 +63,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -143,13 +145,27 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
     val link by player.link.now.collectAsState()
     // With nothing to open Now Playing for, the way to the paired computers.
     val places = empty && link.computers.isNotEmpty()
-    var position by remember { mutableLongStateOf(0L) }
-    // The player does not push its position, so read it while playing.
+    val basePos = remember { mutableLongStateOf(0L) }
+    val baseTimeNs = remember { mutableLongStateOf(System.nanoTime()) }
+    val smoothPos = remember { mutableLongStateOf(0L) }
+    // Sync from Media3 every second while interpolating locally every frame inside drawBehind (zero recomposition).
     LaunchedEffect(state.isPlaying, state.mediaId, state.connected, state.jumps) {
         while (true) {
-            position = player.positionMs()
+            val now = player.positionMs()
+            basePos.longValue = now
+            baseTimeNs.longValue = System.nanoTime()
+            smoothPos.longValue = now
             if (!state.isPlaying) break
-            delay(500)
+            delay(1000)
+        }
+    }
+    LaunchedEffect(state.isPlaying, state.mediaId) {
+        if (!state.isPlaying) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { frameNs ->
+                val elapsedMs = ((frameNs - baseTimeNs.longValue) / 1_000_000L).coerceAtLeast(0L)
+                smoothPos.longValue = basePos.longValue + elapsedMs
+            }
         }
     }
     val duration = state.durationMs
@@ -244,31 +260,20 @@ internal fun MiniPlayer(state: PlayerState, queue: QueueView, ui: Ui, geo: Playe
                     }
                 }
             }
-            // Progress: a 2 dp line along the bottom, inset 16, drawn without relayout as it moves. As the
-            // player opens it stays on the shape's bottom edge and is soon gone; faded in place it stays where it is.
-            .drawWithContent {
-                drawContent()
+            // Progress: full-card smooth fill across the entire mini player behind its content (no text color change).
+            .clip(Ytm.corners.bar(24))
+            .drawBehind {
+                if (empty || duration <= 0L) return@drawBehind
                 val moves = ui.npFade.value == 1f
                 val left = if (moves) lineAlpha(ui.np.value) else 1f
-                if (left == 0f) return@drawWithContent
-                // On glass, whose ends are round, it is a little thicker and lies in the bar.
-                val inset = (if (glass) 28.dp else 16.dp).toPx()
-                val h = (if (glass) 3.dp else 2.dp).toPx()
-                val w = size.width - 2 * inset
-                val top = size.height - h - (if (glass) 3.dp.toPx() else 0f) + if (moves) geo.lineDrop else 0f
-                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                if (wave != null) {
-                    if (!empty) drawSquiggle(
-                        wave, y = top - 2.dp.toPx(), inset = 24.dp.toPx(), stroke = h, share = fraction, loaded = 0f,
-                        played = theme.color { it.accent }, track = theme.color { it.ov2 }, alpha = left,
-                    )
-                    return@drawWithContent
-                }
-                val r = CornerRadius(h / 2f)
-                drawRoundRect(theme.color { it.ov2 }, Offset(inset, top), Size(w, h), r, alpha = left)
-                // From the side the seek bar starts at.
-                val from = if (rtl) inset + w * (1f - fraction) else inset
-                if (fraction > 0f) drawRoundRect(theme.color { if (glass) it.accentText else it.accent }, Offset(from, top), Size(w * fraction, h), r, alpha = left)
+                if (left <= 0f) return@drawBehind
+                val fraction = (smoothPos.longValue.toFloat() / duration).coerceIn(0f, 1f)
+                if (fraction <= 0f) return@drawBehind
+                val fillW = size.width * fraction
+                val fillX = if (rtl) size.width - fillW else 0f
+                val isLight = theme.color { it.bg }.let { (it.red + it.green + it.blue) / 3f > 0.5f }
+                val fillColor = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+                drawRect(color = fillColor, topLeft = Offset(fillX, 0f), size = Size(fillW, size.height), alpha = left)
             },
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
