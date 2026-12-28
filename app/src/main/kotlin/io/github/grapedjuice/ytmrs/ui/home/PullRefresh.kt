@@ -5,15 +5,12 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,101 +25,88 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.ui.LocalSpec
-import io.github.grapedjuice.ytmrs.ui.LookStyle
-import io.github.grapedjuice.ytmrs.ui.dropShadow
 import io.github.grapedjuice.ytmrs.ui.LocalMotion
-import io.github.grapedjuice.ytmrs.ui.Ytm
-import io.github.grapedjuice.ytmrs.ui.glass.floatingGlass
-import io.github.grapedjuice.ytmrs.ui.icon
-import io.github.grapedjuice.ytmrs.ui.material.MaterialPull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 
-/** How far the finger goes for the puck to come all the way: let go there, and Home refreshes. */
-private val REACH = 120.dp
+/** How far the finger pulls to trigger a refresh. */
+private val REACH = 110.dp
 
-/** Where the puck comes from, over its place. */
-private val ABOVE = 56.dp
+/** Vertical travel above resting position. */
+private val ABOVE = 44.dp
 
-/** Its place under the status bar: just below the header. */
-private val TOP = 86.dp
-
-/** Room around it for its shadow, which fading would cut off. */
-private val ROOM = 28.dp
-
-private val RefreshMark = icon("refresh_bold", "M20 12a8 8 0 1 1-2.3-5.7L20 8.5", "M20 3.5v5h-5", width = 2.4f)
+/** Resting position just under the status bar. */
+private val TOP = 18.dp
 
 /** A pull on a list that is at its top already, [reach] pixels long. */
 internal class Pull(private val reach: Float) {
     private var pulled by mutableFloatStateOf(0f)
 
-    /** From 0, nothing pulled, to 1, all the way. */
     val at: Float get() = (pulled / reach).coerceAtMost(1f)
-
-    /** Let go now, it refreshes. */
     val ready: Boolean get() = pulled >= reach
 
-    /**
-     * The finger went [dy] pixels, down being more than 0. What of that was for the pull: all of it
-     * on the way down, and up again as much as was pulled. Past the end there is some slack, so
-     * that a finger that trembles as it lets go still refreshes.
-     */
     fun drag(dy: Float): Float {
         val was = pulled
         pulled = (was + dy).coerceIn(0f, reach * 1.25f)
         return if (dy > 0f) dy else pulled - was
     }
 
-    /** Puts it [at] a place, without a finger. */
     fun put(at: Float) {
         pulled = at * reach
     }
 }
 
 /**
- * [content], a list, with a pull at its top that asks for it again ([refresh], which says whether
- * it does). A round puck follows the finger down and turns while the list is [refreshing]; the
- * list itself stays as it is. With Reduce motion the puck only fades.
+ * Custom Hear pull-to-refresh animation: hidden at rest, staggered vector trace with
+ * leading spark dot while pulling, and concentric soundwave ripples + equalizer
+ * earcup bounce + arch sheen + chasing ear spiral highlight while refreshing.
  */
 @Composable
-internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, refresh: () -> Boolean, content: @Composable () -> Unit) {
+internal fun PullToRefresh(
+    enabled: Boolean,
+    refreshing: StateFlow<Boolean>,
+    refresh: () -> Boolean,
+    content: @Composable () -> Unit
+) {
     val motion = LocalMotion.current
     val still = motion.still
-    val style = LocalSpec.current.style
     val scope = rememberCoroutineScope()
     val reach = with(LocalDensity.current) { REACH.toPx() }
     val pull = remember(reach) { Pull(reach) }
     val busy by refreshing.collectAsState()
-    // Counts up as a pull is let go of: one that is over before the screen knew of it goes away too.
     var asked by remember { mutableIntStateOf(0) }
     val leave = remember { Animatable(0f) }
-    val turn = remember { Animatable(0f) }
+    val phase = remember { Animatable(0f) }
     val on by rememberUpdatedState(enabled)
     val ask by rememberUpdatedState(refresh)
     val moves by rememberUpdatedState(motion)
+
     val touch = remember(pull, refreshing) {
         object : NestedScrollConnection {
             private var back: Job? = null
-
-            /** The puck is the finger's to move: not while the list refreshes, nor as it goes away after that. */
             private val free: Boolean get() = !refreshing.value && !leave.isRunning
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
@@ -142,71 +126,246 @@ internal fun PullToRefresh(enabled: Boolean, refreshing: StateFlow<Boolean>, ref
                     asked++
                 } else {
                     back?.cancel()
-                    back = scope.launch { animate(pull.at, 0f, animationSpec = if (moves.still) moves.fadeTween(150) else moves.moveTween(220)) { v, _ -> pull.put(v) } }
+                    back = scope.launch {
+                        animate(
+                            pull.at,
+                            0f,
+                            animationSpec = if (moves.still) moves.fadeTween(150) else moves.moveTween(220)
+                        ) { v, _ -> pull.put(v) }
+                    }
                 }
                 return Velocity(0f, available.y.coerceAtLeast(0f))
             }
         }
     }
+
     LaunchedEffect(busy, asked, pull) {
         if (refreshing.value) {
             pull.put(1f)
             leave.snapTo(0f)
-            // Material's mark moves by itself.
-            while (!still && style != LookStyle.Material) {
-                turn.snapTo(0f)
-                turn.animateTo(360f, tween(900, easing = LinearEasing))
+            while (!still) {
+                phase.snapTo(0f)
+                phase.animateTo(1f, tween(1250, easing = LinearEasing))
             }
         } else if (pull.at > 0f) {
             leave.animateTo(1f, motion.fadeTween(200, EaseOut))
             pull.put(0f)
             leave.snapTo(0f)
-            turn.snapTo(0f)
+            phase.snapTo(0f)
         }
     }
-    val out by remember(pull) { derivedStateOf { pull.at > 0f } }
+
+    val out by remember(pull) { derivedStateOf { pull.at > 0.01f } }
+    val loadingLabel = stringResource(R.string.loading)
+
     Box(Modifier.fillMaxSize().nestedScroll(touch)) {
-        content()
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                if (!still && out) {
+                    translationY = pull.at * (1f - leave.value) * 58.dp.toPx()
+                }
+            }
+        ) {
+            content()
+        }
         if (out) {
             Box(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = TOP - ROOM)
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = TOP)
                     .graphicsLayer {
-                        alpha = pull.at * (1f - leave.value)
+                        val p = pull.at
+                        alpha = p * (1f - leave.value)
                         if (!still) {
-                            val s = 1f - 0.4f * leave.value
-                            scaleX = s
-                            scaleY = s
-                            translationY = (pull.at - 1f) * ABOVE.toPx()
+                            val s = if (busy) {
+                                1.0f + 0.06f * sin(phase.value * 2.0 * PI).toFloat()
+                            } else {
+                                0.60f + 0.52f * p
+                            }
+                            scaleX = s * (1f - 0.35f * leave.value)
+                            scaleY = s * (1f - 0.35f * leave.value)
+                            rotationZ = if (busy) {
+                                3.5f * sin(phase.value * 2.0 * PI).toFloat()
+                            } else {
+                                -14f * (1f - p)
+                            }
+                            translationY = (p - 1f) * ABOVE.toPx()
                         }
                     }
-                    .padding(ROOM),
-            ) {
-                if (style == LookStyle.Material) {
-                    val words = stringResource(R.string.loading)
-                    MaterialPull(busy, { pull.at.coerceIn(0f, 1f) }, Modifier.clearAndSetSemantics {
+                    .semantics {
                         if (busy) {
-                            contentDescription = words
+                            contentDescription = loadingLabel
                             liveRegion = LiveRegionMode.Polite
                         }
-                    })
-                    return@Box
-                }
-                val puck = if (style == LookStyle.Glass) {
-                    Modifier.floatingGlass(CircleShape)
-                } else {
-                    Modifier.dropShadow(CircleShape, Shadow(radius = 20.dp, spread = (-6).dp, color = Ytm.shadow(0.6f), offset = DpOffset(0.dp, 8.dp)))
-                        .background(Ytm.menu, CircleShape).border(1.dp, Ytm.line, CircleShape)
-                }
-                Box(
-                    Modifier.size(40.dp).then(puck)
-                        .semantics { if (busy) liveRegion = LiveRegionMode.Polite },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        RefreshMark, contentDescription = if (busy) stringResource(R.string.loading) else null, tint = Ytm.accentText,
-                        modifier = Modifier.size(20.dp).graphicsLayer { if (!still) rotationZ = (pull.at - 1f) * 180f + turn.value },
-                    )
-                }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                HearPullMark(
+                    size = 52.dp,
+                    progress = if (busy) 1f else pull.at,
+                    refreshing = busy,
+                    refreshPhase = phase.value,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HearPullMark(
+    size: Dp,
+    progress: Float,
+    refreshing: Boolean,
+    refreshPhase: Float,
+) {
+    val red = Color(0xFFFF2D37)
+    val spark = Color(0xFFFF7A80)
+    val white = Color.White
+    val measure = remember { PathMeasure() }
+    val segment = remember { Path() }
+    val posOut = remember { FloatArray(2) }
+
+    Canvas(modifier = Modifier.size(size)) {
+        val scale = this.size.minDimension / 1024f
+        val ox = (this.size.width - 1024f * scale) / 2f
+        val oy = (this.size.height - 1024f * scale) / 2f
+        val center = Offset(ox + 512f * scale, oy + 530f * scale)
+
+        fun px(v: Float) = ox + v * scale
+        fun py(v: Float) = oy + v * scale
+
+        fun drawSegment(path: Path, width: Float, color: Color, start: Float = 0f, end: Float = 1f): Offset? {
+            if (end <= start) return null
+            val stroke = Stroke(width = width * scale, cap = StrokeCap.Round)
+            if (start <= 0.001f && end >= 0.999f) {
+                drawPath(path, color = color, style = stroke)
+                return null
+            }
+            measure.setPath(path, false)
+            val len = measure.length
+            segment.reset()
+            measure.getSegment(len * start, len * end, segment, true)
+            drawPath(segment, color = color, style = stroke)
+            val tip = measure.getPosition(len * end)
+            posOut[0] = tip.x
+            posOut[1] = tip.y
+            return Offset(posOut[0], posOut[1])
+        }
+
+        val p = progress.coerceIn(0f, 1f)
+        val phase = refreshPhase.coerceIn(0f, 1f)
+
+        // Concentric soundwave ripples while refreshing
+        if (refreshing) {
+            for (i in 0..1) {
+                val rp = (phase + i * 0.5f) % 1f
+                val radius = (310f + rp * 200f) * scale
+                drawCircle(
+                    color = red.copy(alpha = (1f - rp) * 0.45f),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 18f * scale),
+                )
+            }
+        }
+
+        val beat = if (refreshing) sin(phase * 2.0 * PI).toFloat() else 0f
+        val beatOpp = if (refreshing) sin((phase + 0.5f) * 2.0 * PI).toFloat() else 0f
+        val pullSpread = if (refreshing) 0f else (1f - p) * 26f
+        val archNodY = if (refreshing) beat * 16f else (1f - p) * 28f
+        val cupBounceL = if (refreshing) beat * 38f else 0f
+        val cupBounceR = if (refreshing) beatOpp * 38f else 0f
+
+        val arch = Path().apply {
+            moveTo(px(209f - pullSpread), py(630f + archNodY))
+            lineTo(px(209f - pullSpread), py(519f + archNodY))
+            arcTo(
+                Rect(px(209f - pullSpread), py(216f + archNodY), px(815f + pullSpread), py(822f + archNodY)),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false,
+            )
+            lineTo(px(815f + pullSpread), py(630f + archNodY))
+        }
+        val outerL = Path().apply {
+            moveTo(px(235f - pullSpread), py(600f - cupBounceL * 0.55f))
+            lineTo(px(235f - pullSpread), py(748f + cupBounceL * 0.55f))
+        }
+        val outerR = Path().apply {
+            moveTo(px(789f + pullSpread), py(600f - cupBounceR * 0.55f))
+            lineTo(px(789f + pullSpread), py(748f + cupBounceR * 0.55f))
+        }
+        val innerL = Path().apply {
+            moveTo(px(338f - pullSpread * 0.7f), py(599f - cupBounceR * 0.35f))
+            lineTo(px(338f - pullSpread * 0.7f), py(749f + cupBounceR * 0.35f))
+        }
+        val innerR = Path().apply {
+            moveTo(px(686f + pullSpread * 0.7f), py(599f - cupBounceL * 0.35f))
+            lineTo(px(686f + pullSpread * 0.7f), py(749f + cupBounceL * 0.35f))
+        }
+        val earOuter = Path().apply {
+            moveTo(px(397f), py(521f))
+            cubicTo(px(397f), py(449f), px(444f), py(399f), px(512f), py(399f))
+            cubicTo(px(580f), py(399f), px(627f), py(449f), px(627f), py(514f))
+            cubicTo(px(627f), py(584f), px(573f), py(604f), px(560f), py(665f))
+            cubicTo(px(549f), py(719f), px(520f), py(752f), px(476f), py(752f))
+            cubicTo(px(440f), py(752f), px(416f), py(730f), px(408f), py(699f))
+        }
+        val earInner = Path().apply {
+            moveTo(px(470f), py(535f))
+            cubicTo(px(470f), py(496f), px(488f), py(475f), px(515f), py(475f))
+            cubicTo(px(538f), py(475f), px(554f), py(492f), px(554f), py(514f))
+            cubicTo(px(554f), py(549f), px(520f), py(555f), px(511f), py(589f))
+            quadraticTo(px(503f), py(623f), px(472f), py(616f))
+        }
+
+        if (!refreshing && p < 0.999f) {
+            drawSegment(arch, 60f, red.copy(alpha = 0.20f))
+            drawSegment(outerL, 112f, red.copy(alpha = 0.20f))
+            drawSegment(outerR, 112f, red.copy(alpha = 0.20f))
+            drawSegment(innerL, 40f, red.copy(alpha = 0.20f))
+            drawSegment(innerR, 40f, red.copy(alpha = 0.20f))
+            drawSegment(earOuter, 49f, white.copy(alpha = 0.20f))
+            drawSegment(earInner, 43f, white.copy(alpha = 0.20f))
+
+            val archP = (p / 0.58f).coerceIn(0f, 1f)
+            val cupsP = ((p - 0.14f) / 0.54f).coerceIn(0f, 1f)
+            val earP = ((p - 0.30f) / 0.70f).coerceIn(0f, 1f)
+            val earInnerP = ((p - 0.50f) / 0.50f).coerceIn(0f, 1f)
+
+            val archTip = drawSegment(arch, 60f, red, 0f, archP)
+            drawSegment(outerL, 112f, red, 0f, cupsP)
+            drawSegment(outerR, 112f, red, 0f, cupsP)
+            drawSegment(innerL, 40f, red, 0f, cupsP)
+            drawSegment(innerR, 40f, red, 0f, cupsP)
+            drawSegment(earOuter, 49f, white, 0f, earP)
+            drawSegment(earInner, 43f, white, 0f, earInnerP)
+
+            if (archTip != null && archP in 0.05f..0.96f) {
+                drawCircle(spark.copy(alpha = 0.55f), radius = 48f * scale, center = archTip)
+                drawCircle(white, radius = 20f * scale, center = archTip)
+            }
+        } else {
+            drawSegment(arch, 60f, red)
+            drawSegment(outerL, 112f, red)
+            drawSegment(outerR, 112f, red)
+            drawSegment(innerL, 40f, red)
+            drawSegment(innerR, 40f, red)
+            drawSegment(earOuter, 49f, white.copy(alpha = if (refreshing) 0.55f else 1f))
+            drawSegment(earInner, 43f, white.copy(alpha = if (refreshing) 0.55f else 1f))
+
+            if (refreshing) {
+                val sheenStart = (phase - 0.14f).coerceIn(0f, 1f)
+                val sheenEnd = (phase + 0.14f).coerceIn(0f, 1f)
+                drawSegment(arch, 62f, spark.copy(alpha = 0.85f), sheenStart, sheenEnd)
+
+                val chaseStart = (phase * 1.15f % 1f - 0.22f).coerceIn(0f, 1f)
+                val chaseEnd = (phase * 1.15f % 1f + 0.18f).coerceIn(0f, 1f)
+                drawSegment(earOuter, 54f, white, chaseStart, chaseEnd)
+                val innerStart = ((phase + 0.35f) % 1f - 0.24f).coerceIn(0f, 1f)
+                val innerEnd = ((phase + 0.35f) % 1f + 0.22f).coerceIn(0f, 1f)
+                drawSegment(earInner, 48f, white, innerStart, innerEnd)
             }
         }
     }

@@ -203,8 +203,8 @@ internal fun opaque(rgb: Int): Color = Color(rgb or (0xFF shl 24))
 
 /** What the app draws with for [look], on a phone that is dark by itself or not ([systemDark]). */
 internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
-    // Aeri is always black, whatever was picked for the other two.
-    val tone = if (look.style == LookStyle.Aeri) Tone.Black else when (look.mode) {
+    // Hear defaults to Dark with ambient cover-colored lights behind every page.
+    val tone = if (look.style == LookStyle.Aeri) Tone.Dark else when (look.mode) {
         LookMode.System -> if (systemDark) Tone.Dark else Tone.Light
         LookMode.Light -> Tone.Light
         LookMode.Dark -> Tone.Dark
@@ -231,17 +231,17 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
     )
 }
 
-/** The Aeri look: pure black pages, the accent from the playing cover, and only Now Playing with a little of it behind. */
+/** The Hear look: deep dark pages glowing softly with the playing song's cover colors. */
 private val aeriSpec = ThemeSpec(
     style = LookStyle.Aeri,
-    tone = Tone.Black,
+    tone = Tone.Dark,
     accent = null,
     // A card's corners are 12 dp, a small cover's 7.5, a box's and a sheet's 21, a bar's 18.
     corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
-    pages = BackdropKind.Accent,
-    player = BackdropKind.Accent,
-    // For when the blurred cover is picked: dark behind Now Playing. The black pages never show it.
-    pagesCover = CoverLook(warp = 0f, level = 0.5f),
+    pages = BackdropKind.Lights,
+    player = BackdropKind.Lights,
+    // For when the blurred cover is picked: dark behind pages and Now Playing.
+    pagesCover = CoverLook(warp = 0f, level = 0.45f),
     playerCover = CoverLook(level = 0.25f),
 )
 
