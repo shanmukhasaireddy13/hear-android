@@ -9,7 +9,7 @@
         <intent
             android:action="io.github.grapedjuice.ytmrs.SEARCH"
             android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
-            android:targetPackage="app.aerimusic.android" />
+            android:targetPackage="app.hear.music" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -19,7 +19,7 @@
         <intent
             android:action="io.github.grapedjuice.ytmrs.LIKED"
             android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
-            android:targetPackage="app.aerimusic.android" />
+            android:targetPackage="app.hear.music" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -29,7 +29,7 @@
         <intent
             android:action="io.github.grapedjuice.ytmrs.SHUFFLE"
             android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
-            android:targetPackage="app.aerimusic.android" />
+            android:targetPackage="app.hear.music" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -39,6 +39,6 @@
         <intent
             android:action="io.github.grapedjuice.ytmrs.DOWNLOADS"
             android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
-            android:targetPackage="app.aerimusic.android" />
+            android:targetPackage="app.hear.music" />
     </shortcut>
 </shortcuts>

@@ -420,8 +420,8 @@ class ScrobbleTest {
         assertEquals("Song 1", meta["track_name"].str)
         assertEquals("Album", meta["release_name"].str)
         val info = meta["additional_info"]
-        assertEquals("Aeri", info["media_player"].str)
-        assertEquals("Aeri", info["submission_client"].str)
+        assertEquals("Hear", info["media_player"].str)
+        assertEquals("Hear", info["submission_client"].str)
         assertEquals("1.2.3", info["submission_client_version"].str)
         assertEquals("music.youtube.com", info["music_service"].str)
         assertEquals("https://music.youtube.com/watch?v=vid1", info["origin_url"].str)

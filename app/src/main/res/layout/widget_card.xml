@@ -65,14 +65,14 @@
 
                     <TextView
                         android:id="@+id/widget_title"
-                        style="@style/Widget.Aeri.Title"
+                        style="@style/Widget.Hear.Title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/widget_sample_title" />
 
                     <TextView
                         android:id="@+id/widget_artist"
-                        style="@style/Widget.Aeri.Line"
+                        style="@style/Widget.Hear.Line"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:alpha="0.8"
@@ -80,7 +80,7 @@
 
                     <TextView
                         android:id="@+id/widget_album"
-                        style="@style/Widget.Aeri.Line"
+                        style="@style/Widget.Hear.Line"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:alpha="0.7"

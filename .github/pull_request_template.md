@@ -33,8 +33,8 @@ The release build matters because shrinking can break things the tests don't see
 - [ ] `./gradlew assembleRelease`
 - Phone and Android version: <!-- Pixel 9, Android 16. Add the maker's Android skin and its version if it has one, and say if it was an emulator. -->
 - Account: <!-- signed out / signed in without Premium / signed in with Premium. Playback, library and likes behave differently for each. -->
-- Look: <!-- Aeri / Material You / Liquid Glass. For anything you can see; add light or dark if it matters. -->
-- Played on: <!-- phone / Bluetooth / Chromecast, DLNA or FCast / Android Auto / a computer over Aeri Link. Only if the change affects playback. -->
+- Look: <!-- Hear / Material You / Liquid Glass. For anything you can see; add light or dark if it matters. -->
+- Played on: <!-- phone / Bluetooth / Chromecast, DLNA or FCast / Android Auto / a computer over Hear Link. Only if the change affects playback. -->
 - What I tried:
 
 ### Screenshots

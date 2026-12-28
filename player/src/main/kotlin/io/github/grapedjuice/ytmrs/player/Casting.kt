@@ -429,7 +429,7 @@ class Casting internal constructor(private val context: Context, private val ser
 
     private companion object {
         const val TAG = "aeri"
-        const val APP_NAME = "Aeri"
+        const val APP_NAME = "Hear"
         const val RECENT = "recent"
         const val STOP_TIMEOUT_MS = 15_000L
     }

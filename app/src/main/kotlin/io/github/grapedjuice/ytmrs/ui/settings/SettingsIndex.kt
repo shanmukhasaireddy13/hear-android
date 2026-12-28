@@ -31,7 +31,7 @@ private fun signedOut(model: AppModel) = model.account.state.value is AccountSta
 
 private fun severalChannels(model: AppModel) = ((model.account.state.value as? AccountState.SignedIn)?.channels?.size ?: 0) > 1
 
-/** Aeri Link is not there on an Android that can't do it. */
+/** Hear Link is not there on an Android that can't do it. */
 internal fun hasLink(model: AppModel) = model.services.link.available
 
 /**
@@ -141,7 +141,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.look_mode, "dark light system black amoled night day", or = R.string.grp_look),
     SettingEntry(SettingsPage.Theme, R.string.color_source, "accent album art cover wallpaper material you dynamic colors"),
     SettingEntry(SettingsPage.Theme, R.string.color_wallpaper, "material you monet dynamic colors accent source", under = R.string.color_source, or = R.string.color_source),
-    SettingEntry(SettingsPage.Theme, R.string.color_cover, "default aeri accent cover dynamic colors source", under = R.string.color_source),
+    SettingEntry(SettingsPage.Theme, R.string.color_cover, "default hear accent cover dynamic colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.Theme, R.string.color_fixed, "pick own red accent colors source", under = R.string.color_source),
     SettingEntry(SettingsPage.CommunityThemes, R.string.community_themes, "browse gallery store more", on = SettingsPage.Theme),
     SettingEntry(SettingsPage.Theme, R.string.corner_size, "appearance rounded square round shape"),
@@ -159,9 +159,9 @@ internal val settingEntries: List<SettingEntry> = listOf(
     // The computer, and scrobbling
     SettingEntry(SettingsPage.Connections, R.string.lastfm, "scrobble scrobbling lastfm"),
     SettingEntry(SettingsPage.Connections, R.string.listenbrainz, "scrobble scrobbling token"),
-    SettingEntry(SettingsPage.Computer, R.string.link_page, "aeri link desktop pc mac pair remote control sync forget unpair", shown = ::hasLink),
-    SettingEntry(SettingsPage.Computer, R.string.link_pair, "aeri link desktop pc mac connect code address", shown = ::hasLink),
-    SettingEntry(SettingsPage.Computer, R.string.find_share_sources, "aeri link desktop pc sync sources", or = R.string.link_pair, shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.link_page, "hear link desktop pc mac pair remote control sync forget unpair", shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.link_pair, "hear link desktop pc mac connect code address", shown = ::hasLink),
+    SettingEntry(SettingsPage.Computer, R.string.find_share_sources, "hear link desktop pc sync sources", or = R.string.link_pair, shown = ::hasLink),
 
     // Storage
     SettingEntry(SettingsPage.Storage, R.string.downloads_storage, "remove delete all downloads space offline"),

@@ -188,7 +188,7 @@ class SourceFinderTest {
         val mock = addOn()
         assertNotNull(finder().play(listOf(mock.source("a"))))
         for (head in mock.heads().map { it.lowercase() }) {
-            assertTrue("user-agent: aeri/9.9\r\n" in head && "accept: application/json\r\n" in head, head)
+            assertTrue("user-agent: hear/9.9\r\n" in head && "accept: application/json\r\n" in head, head)
             for (header in listOf("cookie", "authorization", "x-goog", "x-youtube", "origin", "referer")) assertFalse(header in head, "$header sent to a source")
         }
         // But a name and password that are part of the address the user gave are its own.

@@ -109,7 +109,7 @@ class SourceFilesTest {
         assertTrue("authorization: basic bwu6cgfzcw==\r\n" in mock.heads().last().lowercase())
         assertEquals("audio", get("$at/moved", true))
         val asked = other.heads().last().lowercase()
-        assertTrue("user-agent: aeri/9.9\r\n" in asked && "range: bytes=5-\r\n" in asked)
+        assertTrue("user-agent: hear/9.9\r\n" in asked && "range: bytes=5-\r\n" in asked)
         // The name and password are that address's own, and don't go along to another.
         assertFalse("authorization" in asked)
         for (path in listOf("round", "out", "never")) assertEquals(Why.Refused, assertFailsWith<SourceFail>(path) { get("$at/$path", true) }.why, path)

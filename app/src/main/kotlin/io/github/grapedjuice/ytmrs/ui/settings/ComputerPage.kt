@@ -89,7 +89,7 @@ internal val computerSection = SettingsSection(
     icon = PlaceIcons.Computer,
     title = R.string.link_page,
     detail = { computerDetail(it) },
-    words = "connections connect aeri link computer desktop pc pair sync remote control",
+    words = "connections connect hear link computer desktop pc pair sync remote control",
     shown = ::hasLink,
 ) { ComputerPage(it) }
 

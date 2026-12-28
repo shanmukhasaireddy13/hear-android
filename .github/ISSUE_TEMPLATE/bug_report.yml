@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Please [search the open issues](https://github.com/grapedjuice/aeri-mobile/issues) first, and make the title say what goes wrong ("Songs stop after a minute when signed in", not "Playback broken").
+        Thanks for reporting. Please search the open issues first, and make the title say what goes wrong ("Songs stop after a minute when signed in", not "Playback broken").
   - type: textarea
     id: what
     attributes:
@@ -27,7 +27,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Aeri version
+      label: Hear version
       description: Under Settings › About. Please check it still happens on the latest release.
       placeholder: "0.0.1"
     validations:
@@ -56,7 +56,7 @@ body:
     attributes:
       label: Look
       options:
-        - Aeri
+        - Hear
         - Material You
         - Liquid Glass
   - type: textarea

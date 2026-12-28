@@ -276,8 +276,8 @@ class ListenBrainz(
             put(
                 "additional_info",
                 buildJsonObject {
-                    put("media_player", "Aeri")
-                    put("submission_client", "Aeri")
+                    put("media_player", "Hear")
+                    put("submission_client", "Hear")
                     put("submission_client_version", version)
                     put("music_service", "music.youtube.com")
                     put("music_service_name", "YouTube Music")

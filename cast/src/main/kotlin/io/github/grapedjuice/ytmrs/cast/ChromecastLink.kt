@@ -78,7 +78,7 @@ class ChromecastLink(
     private val now: () -> Long = { System.nanoTime() / 1_000_000L },
     private val timing: Timing = Timing(),
     /** How the link introduces itself when it connects. */
-    private val userAgent: String = "Aeri",
+    private val userAgent: String = "Hear",
 ) : ReceiverLink {
     data class Timing(
         val connectTimeoutMs: Int = 5_000,

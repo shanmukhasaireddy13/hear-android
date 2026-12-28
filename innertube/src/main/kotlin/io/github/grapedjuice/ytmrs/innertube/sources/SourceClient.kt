@@ -96,7 +96,7 @@ class Stop {
  * itself, keeps cookies, or sends anything of YouTube's or the account's.
  */
 class SourceClient(http: OkHttpClient, version: String, internal val times: SourceTimes = SourceTimes(), dns: Dns = Dns.SYSTEM, internal val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
-    private val agent = "Aeri/${version.filter { it in ' '..'~' }.ifEmpty { "0" }}"
+    private val agent = "Hear/${version.filter { it in ' '..'~' }.ifEmpty { "0" }}"
     private val names = Names(dns, times.connect)
 
     /** Where `https` names lead ([whereIs]), each with when that stops counting. */

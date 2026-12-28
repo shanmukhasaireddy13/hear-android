@@ -101,7 +101,7 @@ object Didl {
     private const val ITEM_ID = "1"
 
     /** The title to show. A few renderers refuse a track without one. */
-    private fun title(item: CastItem) = item.title?.takeIf { it.isNotBlank() } ?: "Aeri"
+    private fun title(item: CastItem) = item.title?.takeIf { it.isNotBlank() } ?: "Hear"
 
     /**
      * A `res` protocolInfo for a song of [mimeType]. DLNA.ORG_OP=01 says byte ranges work, which

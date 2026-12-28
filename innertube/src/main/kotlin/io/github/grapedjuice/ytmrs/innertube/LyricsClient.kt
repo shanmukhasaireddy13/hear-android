@@ -28,7 +28,7 @@ class LyricsClient(
     private val http: OkHttpClient = api.http,
     private val cache: LyricsCache = MemoryLyricsCache(),
     /** lrclib.net asks clients to say who they are. */
-    private val userAgent: String = "Aeri (https://github.com/grapedjuice/aeri)",
+    private val userAgent: String = "Hear (https://github.com/shanmukhasaireddy13/hear-android)",
     private val unisonUrl: String = UNISON_API,
     private val lrclibUrl: String = LRCLIB_SEARCH,
     proxyUrl: String = LyricsProxy.URL,

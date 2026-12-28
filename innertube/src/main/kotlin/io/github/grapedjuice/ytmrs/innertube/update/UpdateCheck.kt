@@ -209,7 +209,7 @@ object UpdateCheck {
     ): Update? {
         val request = Request.Builder()
             .url("$RELEASES_API?per_page=30")
-            .header("User-Agent", "Aeri/$current")
+            .header("User-Agent", "Hear/$current")
             .header("Accept", "application/vnd.github+json")
             .build()
         http.newCall(request).await(30_000L).use { r ->

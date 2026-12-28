@@ -44,7 +44,7 @@ class Updates private constructor(context: Context, val version: String) {
     private val prefs by lazy { app.getSharedPreferences("updates", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http by lazy { YtmServices.running?.http ?: defaultHttpClient() }
-    private val files by lazy { UpdateDownload(http, "Aeri/$version") { File(app.cacheDir, "update") } }
+    private val files by lazy { UpdateDownload(http, "Hear/$version") { File(app.cacheDir, "update") } }
     private val installer = UpdateInstaller(app)
 
     private val _auto = MutableStateFlow(true)

@@ -416,7 +416,7 @@ class LyricsStreamTest {
         val set = client(net, cache, wait = 5000).fetch(track)
         assertEquals("http://proxy.test/v2/lyrics", sent!!.url.toString())
         assertEquals("POST", sent!!.method)
-        assertTrue(sent!!.header("User-Agent")!!.startsWith("Aeri"))
+        assertTrue(sent!!.header("User-Agent")!!.startsWith("Hear"))
         val form = sent!!.body as FormBody
         assertEquals(listOf("videoId", "song", "artist", "duration", "alwaysFetchMetadata"), (0 until form.size).map(form::name))
         assertEquals("streamed", set.get(LyricsProvider.LrclibSynced)!!.lines.first { !it.instrumental }.text)

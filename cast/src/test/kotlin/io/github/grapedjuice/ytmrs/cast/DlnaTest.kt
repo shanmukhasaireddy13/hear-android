@@ -160,7 +160,7 @@ class DlnaTest {
     fun `a track without a length cannot promise byte seeking, and one without a title still has one`() {
         val bare = item.copy(length = -1, durationMs = -1, title = null, artist = null, album = null, artworkUrl = null)
         val track = UpnpXml.child(UpnpXml.parse(Didl.track(bare))!!, "item")!!
-        assertEquals("Aeri", UpnpXml.childText(track, "title"))
+        assertEquals("Hear", UpnpXml.childText(track, "title"))
         assertNull(UpnpXml.child(track, "artist"))
         val res = UpnpXml.child(track, "res")!!
         assertFalse(res.hasAttribute("size"))

@@ -172,7 +172,7 @@ jobs:
           fi
           grep -q 'certificate DN' <<< "$certs" || { echo "::error::No signer found"; exit 1; }
           mkdir dist
-          name="aeri-mobile-$VERSION-arm64-v8a.apk"
+          name="hear-android-$VERSION-arm64-v8a.apk"
           cp "${apks[0]}" "dist/$name"
           (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
           {
@@ -217,7 +217,7 @@ jobs:
           cd dist
           ls -l
           [ "$(ls | wc -l)" -eq 2 ] || { echo "::error::Expected the APK and its checksum only"; exit 1; }
-          sha256sum -c "aeri-mobile-$VERSION-arm64-v8a.apk.sha256"
+          sha256sum -c "hear-android-$VERSION-arm64-v8a.apk.sha256"
 
       # Attestations in a private repository need GitHub Enterprise Cloud, so this runs
       # only while the repository is public. The release step below doesn't use its output.
@@ -229,7 +229,7 @@ jobs:
       # A draft made beforehand for this tag gets the files, and its title, notes and
       # pre-release mark stay as they are. A published release is left alone and the step fails.
       # With no release, a draft is created: --verify-tag means no tag is made, and
-      # --prerelease marks it as such while Aeri is in alpha.
+      # --prerelease marks it as such while Hear is in alpha.
       # The releases are listed, not looked up with `gh release view`: that can report "not
       # found" when a request fails, which would make a second draft.
       - name: Attach to the draft release
@@ -243,7 +243,7 @@ jobs:
           # One line per release with this tag: true for a draft, false for a published one.
           drafts=$(awk -v tag="$TAG" '$1 == tag { print $2 }' <<< "$releases")
           case "$drafts" in
-            "") gh release create "$TAG" dist/* --draft --verify-tag --prerelease --title "Aeri mobile $VERSION" --notes "" ;;
+            "") gh release create "$TAG" dist/* --draft --verify-tag --prerelease --title "Hear Android $VERSION" --notes "" ;;
             true) gh release upload "$TAG" dist/* --clobber ;;
             false) echo "::error::The release for $TAG is already published; nothing was changed"; exit 1 ;;
             *) echo "::error::More than one release has the tag $TAG; delete the extra ones and re-run"; exit 1 ;;
