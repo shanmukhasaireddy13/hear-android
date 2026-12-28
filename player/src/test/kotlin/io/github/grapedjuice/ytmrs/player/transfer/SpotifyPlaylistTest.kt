@@ -28,6 +28,7 @@ class SpotifyPlaylistTest {
         )) assertEquals(id, SpotifyPlaylist.idIn(l), l)
         assertNull(SpotifyPlaylist.idIn("https://open.spotify.com/album/$id"))
         assertTrue(SpotifyPlaylist.isLink("https://spotify.link/AbC123"))
+        assertTrue(SpotifyPlaylist.isLink("https://spotify.app.link/aB_12-3"))
         assertFalse(SpotifyPlaylist.isLink("https://music.youtube.com/playlist?list=PL1"))
     }
 

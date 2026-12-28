@@ -91,6 +91,8 @@ import io.github.grapedjuice.ytmrs.ui.np.PlacedWhile
 import io.github.grapedjuice.ytmrs.ui.np.PlayerGeometry
 import io.github.grapedjuice.ytmrs.ui.np.PlayerSheet
 import io.github.grapedjuice.ytmrs.ui.np.wordsAlpha
+import io.github.grapedjuice.ytmrs.ui.onboarding.OnboardingFlow
+import io.github.grapedjuice.ytmrs.ui.onboarding.OnboardingState
 import io.github.grapedjuice.ytmrs.ui.steps.FirstStepsLayer
 import io.github.grapedjuice.ytmrs.ui.steps.LocalFirstSteps
 import io.github.grapedjuice.ytmrs.ui.steps.LocalStepsPage
@@ -451,11 +453,34 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = wordsAlpha(ui.np.value) }) {
                 FlyLayer(ui, geo.miniCover.translate(geo.bar.left, geo.bar.top))
             }
-            // First 5 steps onboarding disabled for Hear.
+            // First 5 steps onboarding disabled for Hear; replaced by Get started + Showcase flow.
+        }
+        val onboardingState by model.onboarding.state.collectAsState()
+        LaunchedEffect(model.onboarding) { model.onboarding.load() }
+        val openLinkPending by model.openLink.collectAsState()
+        val onboardingVisible = onboardingState == OnboardingState.Show && openLinkPending == null
+        androidx.compose.animation.AnimatedVisibility(
+            visible = onboardingVisible,
+            enter = androidx.compose.animation.fadeIn(motion.value.fadeTween(220, ColorEase)),
+            exit = androidx.compose.animation.fadeOut(motion.value.fadeTween(260, ColorEase)),
+        ) {
+            OnboardingFlow(
+                playerState = state,
+                resolveTrack = model::resolveShowcase,
+                onPlayTrack = { track -> player.play(track) },
+                onTogglePlayPause = { player.togglePlayPause() },
+                onImportSpotify = {
+                    model.onboarding.complete()
+                    ui.go(Route.Import)
+                },
+                onDone = { model.onboarding.complete() },
+                onError = { msg -> ui.toast(msg) },
+            )
         }
         GlassOver(glass?.all) {
             Sheets(ui, state, queue)
             val toastBottom = when {
+                onboardingVisible -> navInset + 16.dp
                 ui.sheet != Sheet.None -> navInset + 12.dp
                 ui.lyricsOpen -> navInset + 232.dp
                 // Above the seek bar, wherever the controls are.
