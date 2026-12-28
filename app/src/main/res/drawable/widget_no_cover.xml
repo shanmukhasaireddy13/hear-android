@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In a cover's place while there is none: a note on a rounded square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="84dp"
+    android:viewportWidth="84"
+    android:viewportHeight="84">
+    <path
+        android:fillColor="#26FFFFFF"
+        android:pathData="M22 0h40a22 22 0 0 1 22 22v40a22 22 0 0 1-22 22H22A22 22 0 0 1 0 62V22A22 22 0 0 1 22 0z" />
+    <path
+        android:pathData="M34 55V32l21-4v23"
+        android:strokeWidth="4"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M22 55a6 6 0 1 0 12 0a6 6 0 1 0-12 0z" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M43 51a6 6 0 1 0 12 0a6 6 0 1 0-12 0z" />
+</vector>

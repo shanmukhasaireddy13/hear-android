@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aeri on the computers this phone is paired with. -->
+<resources>
+    <!-- In the "Play on" sheet: the paired computers, and what each plays. -->
+    <string name="link_computers">Computers</string>
+    <string name="link_connecting">Connecting</string>
+    <string name="link_off">Not connected</string>
+    <!-- A song and who it is by, or who it is by and the computer it plays on. -->
+    <string name="link_song">%1$s · %2$s</string>
+    <string name="link_paused">Paused: %1$s</string>
+    <string name="play_here">Play here</string>
+    <string name="link_leave">Leave it playing there</string>
+    <!-- Plays the song that is paused on the phone on the computer. -->
+    <string name="link_send">Play “%1$s” there</string>
+    <string name="link_volume_label">Volume on %1$s</string>
+    <!-- After a volume key: the computer, and how loud it is now. -->
+    <string name="link_volume">%1$s: volume %2$d%%</string>
+
+    <!-- In Now Playing, the mini player and Up next while a computer's player is shown. -->
+    <string name="playing_on">Playing on</string>
+    <string name="playing_on_name">Playing on %1$s</string>
+    <string name="link_nothing_on">Nothing playing on %1$s</string>
+    <string name="link_reconnecting">Reconnecting to %1$s…</string>
+    <string name="link_coming_up">Coming up</string>
+
+    <string name="link_unreachable">Couldn\'t reach %1$s. It may be off, on another network, or blocked by its firewall.</string>
+    <!-- After link_unreachable: a VPN is on, and the addresses that were tried. -->
+    <string name="link_vpn">The VPN on this phone may be in the way.</string>
+    <string name="link_tried">Tried %1$s.</string>
+    <string name="link_unpaired">%1$s doesn\'t know this phone any more. Pair again?</string>
+    <string name="link_not_there">Couldn\'t play on %1$s. Still playing here.</string>
+    <string name="link_not_here">Couldn\'t play here. Still playing on %1$s.</string>
+    <string name="link_not_played">Couldn\'t play that on %1$s.</string>
+    <string name="link_in_jam">%1$s is in a jam.</string>
+    <string name="link_lost">Lost the connection to %1$s. Back to this phone.</string>
+    <!-- Audio sources that came from a computer: how many, and its name. -->
+    <plurals name="link_sources_added">
+        <item quantity="one">Added %1$d source from %2$s. It\'s on, but not used for downloads.</item>
+        <item quantity="other">Added %1$d sources from %2$s. They\'re on, but not used for downloads.</item>
+    </plurals>
+
+    <!-- Settings › Computer: the row and its page. -->
+    <string name="link_page">Computer</string>
+    <!-- What the search in Settings calls the switch "Share my sources with (computer)". -->
+    <string name="find_share_sources">Share my sources with a computer</string>
+    <string name="link_row">Control Aeri on your computer, and keep the two in sync</string>
+    <string name="link_page_note">Control Aeri on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
+    <string name="link_connected">Connected</string>
+    <string name="link_try_again">Try again</string>
+    <string name="link_in_sync">In sync</string>
+    <!-- What is in sync, in one line with commas between: lowercase. -->
+    <string name="link_kind_sound">equalizer and normalization</string>
+    <string name="link_kind_hidden">hidden songs and artists</string>
+    <string name="link_kind_sources">sources</string>
+    <string name="link_syncs_note">The equalizer, normalization, and hidden songs and artists are kept the same while the two are connected: the latest change counts.</string>
+    <string name="link_share_sources">Share my sources with %1$s</string>
+    <string name="link_share_sources_detail">Sends your sources\' addresses, with any key in them, to %1$s over the encrypted connection.</string>
+    <string name="link_share_sources_off">It\'s off until you turn it on, here and on %1$s, because anyone who has an address can use that source.</string>
+    <string name="link_share_sources_there">Turn it on in Aeri on %1$s too.</string>
+    <plurals name="link_share_sources_left_out">
+        <item quantity="one">%1$d source on this phone itself is left out.</item>
+        <item quantity="other">%1$d sources on this phone itself are left out.</item>
+    </plurals>
+    <string name="link_forget">Forget</string>
+    <string name="link_not_forgotten">Couldn\'t forget %1$s for good, so it will be back the next time Aeri starts.</string>
+    <string name="link_forget_ask">Forget %1$s?</string>
+    <string name="link_forget_body">This phone won\'t connect to %1$s until you pair them again. What they had in sync stays on both. To take the phone off the computer\'s list, choose Forget there too.</string>
+
+    <!-- Pairing with a computer. -->
+    <string name="link_pair">Pair a computer</string>
+    <string name="link_pair_do">Pair</string>
+    <string name="link_pairing">Pairing</string>
+    <string name="link_allow_detail">Aeri looks for your computer on your network. Android asks you to allow that.</string>
+    <string name="link_looking">Looking for computers</string>
+    <string name="link_none_found">No computer found. In Aeri on your computer, turn on Settings › Connections › Aeri on your phone. Guest networks often keep devices apart.</string>
+    <string name="link_no_other_found">No other computer found.</string>
+    <string name="link_address">Or type its address</string>
+    <string name="link_address_wrong">That\'s not an address. It looks like 192.168.1.20.</string>
+    <string name="link_pair_with">Pair with %1$s</string>
+    <string name="link_type_code">Type the code %1$s shows. To get one, choose Show code there, in Settings › Connections.</string>
+    <string name="link_type_code_there">Type the code the computer shows. To get one, choose Show code there, in Settings › Connections.</string>
+    <string name="link_code">Code</string>
+    <string name="link_paired">Paired with %1$s.</string>
+    <string name="link_wrong_code">That\'s not the code.</string>
+    <string name="link_no_code">%1$s shows no code, or it has run out. Choose Show code there.</string>
+    <string name="link_tries">Too many tries. Get a new code on %1$s.</string>
+    <string name="link_busy">%1$s has too many connections now. Try again in a moment.</string>
+    <string name="link_not_saved">Couldn\'t save it on this phone. Try again.</string>
+    <string name="link_not_paired">Couldn\'t pair with %1$s. Try again.</string>
+    <string name="link_no_jam">Listen together needs the music on this phone. Leave it to play on a computer.</string>
+</resources>

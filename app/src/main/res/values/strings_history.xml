@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The History page -->
+    <string name="history">History</string>
+    <string name="history_search">Search your history</string>
+    <string name="history_on_phone">This phone</string>
+    <string name="history_on_account">YouTube Music</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_today">Today</string>
+    <string name="history_earlier">Earlier</string>
+    <string name="history_no_match">Nothing in your history matches.</string>
+    <string name="history_off">Listening history is off, so nothing new shows up here. Tap to change it.</string>
+    <string name="toast_history_removed">Removed from history</string>
+    <plurals name="plays_times">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+
+    <!-- Settings > History and stats -->
+    <string name="set_history">History and stats</string>
+    <string name="set_history_detail">What you played, and your listening stats</string>
+    <string name="listening_history">Listening history</string>
+    <string name="keep_history">Keep listening history</string>
+    <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats, and what you open and search for. It stays on this phone. Turned off, nothing new is noted.</string>
+    <string name="history_data">Plays kept</string>
+    <plurals name="plays_count">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <string name="history_clear_title">Clear listening history?</string>
+    <string name="history_clear_body">Every play noted on this phone is deleted, for every account. This can\'t be undone.</string>
+</resources>

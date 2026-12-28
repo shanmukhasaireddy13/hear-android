@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One row of cells: cover, title and artist, Play and Next, and the line along the bottom. The
+  words and colors in here are only what the widget picker shows.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@android:id/background"
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_shape"
+        android:clipToOutline="true"
+        tools:targetApi="31">
+
+        <ImageView
+            android:id="@+id/widget_back"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_shape" />
+
+        <ImageView
+            android:id="@+id/widget_shade"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_shade" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="9dp"
+            android:paddingEnd="4dp">
+
+            <ImageView
+                android:id="@+id/widget_cover"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_no_cover" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    style="@style/Widget.Aeri.Title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_sample_title" />
+
+                <TextView
+                    android:id="@+id/widget_artist"
+                    style="@style/Widget.Aeri.Line"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:alpha="0.8"
+                    android:text="@string/widget_sample_artist" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_play"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/play">
+
+                <ImageView
+                    android:id="@+id/widget_play_back"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_circle" />
+
+                <ImageView
+                    android:id="@+id/widget_play_icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_play"
+                    android:tint="#FF2B0A1F" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_next"
+                android:layout_width="44dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/next">
+
+                <ImageView
+                    android:id="@+id/widget_next_icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_next" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_track"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="5dp"
+            android:background="@drawable/widget_track">
+
+            <ImageView
+                android:id="@+id/widget_progress"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_line" />
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Podcasts: a show is a list of episodes. Only there while "Show podcasts" is on. -->
+    <string name="podcasts">Podcasts</string>
+    <string name="episodes">Episodes</string>
+    <string name="kind_podcast">Podcast</string>
+    <string name="kind_episode">Episode</string>
+    <string name="show_podcasts">Show podcasts</string>
+    <string name="show_podcasts_detail">On Home, in search and the shows you saved in your library</string>
+    <string name="no_podcasts">Podcasts you save show up here.</string>
+    <string name="go_to_podcast">Go to podcast</string>
+    <string name="remember_podcast">Remember for this podcast</string>
+    <string name="remember_podcast_detail">Every episode of “%1$s” keeps this speed, pitch, reverb and equalizer</string>
+    <plurals name="episodes_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+</resources>

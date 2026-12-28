@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The big cards at the top of Home. -->
+    <string name="quick_pick">Quick pick</string>
+    <string name="picked_for_you">Picked for you</string>
+    <!-- Beside "Quick pick": the part of the day it is. -->
+    <string name="for_morning">For this morning</string>
+    <string name="for_afternoon">For this afternoon</string>
+    <string name="for_evening">For this evening</string>
+    <string name="for_night">For tonight</string>
+    <string name="artists_you_follow">Artists you follow</string>
+    <!-- Rows the app makes from the listening history. -->
+    <string name="forgotten_favorites">Forgotten favorites</string>
+    <string name="forgotten_favorites_detail">Songs you played a lot, but not in the last month.</string>
+    <string name="forgotten_favorites_none">Songs you used to play a lot show up here once you haven\'t for a month.</string>
+    <string name="from_your_artists">More from artists you play</string>
+    <!-- The first three songs of the charts. -->
+    <string name="top_songs_week">Top songs this week</string>
+    <!-- Pinning to the speed dial. -->
+    <string name="pin_dial">Pin to speed dial</string>
+    <string name="unpin_dial">Unpin from speed dial</string>
+    <string name="toast_pinned">%s is on your speed dial</string>
+    <string name="toast_unpinned">%s is off your speed dial</string>
+    <string name="toast_dial_full">Your speed dial is full. Unpin something first.</string>
+    <!-- What pulling Home down does, as an action for a screen reader. -->
+    <string name="home_refresh">Refresh Home</string>
+
+    <!-- Hiding and moving Home's sections. -->
+    <string name="home_sections">Home sections</string>
+    <string name="home_sections_detail">Hide sections or change their order</string>
+    <string name="arrange_home">Arrange Home</string>
+    <string name="arrange_hint">Drag to move. Tap the minus to hide.</string>
+    <!-- The round buttons and the grip, as a screen reader says them: "Hide Speed dial", "Speed dial, 2 of 9". -->
+    <string name="arrange_hide">Hide %s</string>
+    <string name="arrange_show">Show %s</string>
+    <string name="arrange_place">%1$s, %2$d of %3$d</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="sections_hidden">Hidden</string>
+    <string name="sections_none">Home hasn\'t loaded yet.</string>
+    <string name="sections_all_hidden">Everything on Home is hidden.</string>
+    <string name="sections_note">You can also long press a heading on Home. YouTube Music changes its sections from day to day: a hidden one stays hidden when it comes back.</string>
+    <string name="sections_reset">Reset Home</string>
+    <string name="sections_reset_detail">Shows every section, in the usual order. Your pins stay.</string>
+    <string name="toast_sections_reset">Home is back to how it was</string>
+</resources>

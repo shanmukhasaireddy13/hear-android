@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the icons of the app icon's shortcuts. -->
+    <color name="shortcut_background">#FF26222A</color>
+
+    <!-- The app icon's shortcut to the downloaded songs. -->
+    <string name="shortcut_downloads">Downloads</string>
+</resources>

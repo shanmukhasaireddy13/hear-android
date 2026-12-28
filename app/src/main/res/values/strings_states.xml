@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pages and lists with nothing in them: what there is none of, a line about it, and what their one button does. -->
+    <string name="find_songs">Find songs</string>
+    <string name="find_albums">Find albums</string>
+    <string name="find_artists">Find artists</string>
+    <string name="find_podcasts">Find podcasts</string>
+    <string name="check_again">Check again</string>
+    <string name="no_matches">No matches</string>
+    <string name="page_empty">Nothing here right now</string>
+    <string name="page_empty_line">There is nothing to show on this page at the moment.</string>
+    <string name="home_empty">There is nothing on Home at the moment.</string>
+    <string name="no_downloads_yet">No downloads yet</string>
+    <string name="no_liked_yet">No liked songs yet</string>
+    <string name="no_albums_yet">No albums yet</string>
+    <string name="no_artists_yet">No artists yet</string>
+    <string name="no_podcasts_yet">No podcasts yet</string>
+    <string name="no_uploads_yet">No uploads yet</string>
+    <string name="no_history_yet">Nothing played yet</string>
+    <string name="no_releases_yet">No new releases yet</string>
+    <string name="no_stats_yet">No stats yet</string>
+    <string name="stats_none_line">A longer time may have something to show.</string>
+    <string name="stats_see_all">See all time</string>
+    <string name="no_recap_yet">No recap yet</string>
+    <string name="recap_see_stats">See your stats</string>
+    <string name="no_songs_yet">No songs yet</string>
+    <string name="no_songs_here">No songs here</string>
+    <string name="no_songs_here_line">This list is empty at the moment.</string>
+    <string name="all_hidden">Nothing to show</string>
+    <string name="change_settings">Change settings</string>
+    <string name="artist_empty">Nothing here yet</string>
+    <string name="artist_empty_line">There are no songs or albums on this page.</string>
+</resources>

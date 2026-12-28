@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first steps: five hints for someone who has just installed the app, each pointing at the real thing. -->
+<resources>
+    <!-- Which hint it is, "2 of 5". -->
+    <string name="step_of">%1$d of %2$d</string>
+    <string name="steps_skip">Skip</string>
+    <!-- For screen readers: the next hint, without doing this one. -->
+    <string name="step_next">Next</string>
+    <string name="steps_skipped">You can start the first steps again in Settings</string>
+
+    <string name="step_play">Play something</string>
+    <string name="step_play_words">Tap here and the music starts.</string>
+    <string name="step_swipe_player">Swipe the mini player</string>
+    <string name="step_swipe_player_words">Left for the next song, right for the one before.</string>
+    <string name="step_swipe_song">Swipe a song to the right</string>
+    <string name="step_swipe_song_words">It plays next.</string>
+    <string name="step_hold">Hold a song</string>
+    <string name="step_hold_words">Its menu has playlists, downloads, sharing and more.</string>
+    <string name="step_lyrics">Open the lyrics</string>
+    <string name="step_lyrics_words">Tap the mini player, then Lyrics.</string>
+    <!-- The same hint once Now Playing is open. -->
+    <string name="step_lyrics_words_open">Tap Lyrics to sing along.</string>
+
+    <!-- Settings › About. -->
+    <string name="steps_again">First steps</string>
+    <string name="steps_again_detail">Five short hints: play, swipes, holding a song and lyrics</string>
+</resources>

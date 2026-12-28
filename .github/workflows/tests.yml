@@ -1,0 +1,120 @@
+name: Tests
+
+# Runs the unit tests and Android lint, and makes release builds, on every pull request and
+# on main. Not for changes only to the README, its pictures and the privacy policy, which the
+# build doesn't use. The license files and notices are not left out: they go into the APK.
+#
+# A pull request can come from a fork and runs its code here, so: the pull_request event
+# only, a read-only token and no secrets.
+on:
+  pull_request:
+    paths-ignore: [README.md, PRIVACY.md, docs/readme/**]
+  push:
+    branches: [main]
+    paths-ignore: [README.md, PRIVACY.md, docs/readme/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request or branch replaces a run still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# For Gradle's cache, both jobs use the basic provider: it is the open-source one, and the
+# default one comes under separate terms. Both jobs get the same cache key, so only the tests
+# job writes to the cache, and only on main; the release build and pull requests just read it.
+jobs:
+  test:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Also checks the Gradle wrapper jar against Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+
+      # The NDK the build files name, in case the runner image has dropped it. Accepting the
+      # licenses also lets Gradle fetch any other SDK piece it is missing.
+      - name: Set up the Android SDK
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          [ -n "$ndk" ] || { echo "::error::No ndkVersion in app/build.gradle.kts"; exit 1; }
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          if [ ! -d "$ANDROID_HOME/ndk/$ndk" ]; then
+            "$sdkmanager" "ndk;$ndk" > /dev/null
+          fi
+
+      # The same tasks a release runs. --continue carries on past a failed task, so one run
+      # shows both the failed tests and what lint found.
+      - name: Unit tests and lint
+        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-and-lint-reports
+          path: |
+            */build/reports/tests/
+            */build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Shrinking with R8 and building the native code can break in ways the unit tests don't see.
+  # There is no keystore here, so what it builds gets the debug key; it is thrown away.
+  build:
+    name: Release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Set up the Android SDK
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          [ -n "$ndk" ] || { echo "::error::No ndkVersion in app/build.gradle.kts"; exit 1; }
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          if [ ! -d "$ANDROID_HOME/ndk/$ndk" ]; then
+            "$sdkmanager" "ndk;$ndk" > /dev/null
+          fi
+
+      - name: Build the release APK
+        run: ./gradlew assembleRelease
+
+      # Only where the code has a 32-bit build: that APK has its own native build, so it can break
+      # while the 64-bit one is fine. Gradle ignores a property it doesn't know, so without the
+      # check this would only build 64-bit again and pass.
+      - name: Build the 32-bit release APK
+        run: |
+          if grep -q aeriAbi app/build.gradle.kts; then
+            ./gradlew assembleRelease -PaeriAbi=armeabi-v7a
+          else
+            echo "This code has no 32-bit build."
+          fi

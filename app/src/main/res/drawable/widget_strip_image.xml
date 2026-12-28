@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The strip as the widget picker shows it before Android 12; later ones draw the layout itself. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="68dp"
+    android:viewportWidth="320"
+    android:viewportHeight="68">
+    <path
+        android:fillColor="#FF4A1A3A"
+        android:pathData="M26 0h268a26 26 0 0 1 26 26v16a26 26 0 0 1-26 26H26A26 26 0 0 1 0 42V26A26 26 0 0 1 26 0z" />
+    <path
+        android:fillColor="#FFFF9AD5"
+        android:pathData="M23 11h18a14 14 0 0 1 14 14v18a14 14 0 0 1-14 14H23A14 14 0 0 1 9 43V25A14 14 0 0 1 23 11z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M69 24h96a4 4 0 0 1 0 8H69a4 4 0 0 1 0-8z" />
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M68 39h62a3 3 0 0 1 0 6H68a3 3 0 0 1 0-6z" />
+    <path
+        android:fillColor="#FFFF9AD5"
+        android:pathData="M228 34a20 20 0 1 0 40 0a20 20 0 1 0-40 0z" />
+    <path
+        android:fillColor="#FF2B0A1F"
+        android:pathData="M243 26.5v15l12-7.5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M283 26.5v15l12-7.5zM296.5 26.5h3v15h-3z" />
+</vector>

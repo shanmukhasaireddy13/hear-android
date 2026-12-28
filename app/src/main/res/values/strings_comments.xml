@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A song's comments, from Now Playing. -->
+    <string name="comments">Comments</string>
+    <string name="comments_top">Top</string>
+    <string name="comments_newest">Newest</string>
+    <string name="comments_failed">Couldn\'t load the comments.</string>
+    <string name="comments_off">YouTube doesn\'t allow comments here</string>
+    <string name="comments_none">No comments yet</string>
+    <string name="comments_of_video">From the song\'s music video</string>
+    <string name="comments_read_more">Read more</string>
+    <string name="comments_more_replies">Show more replies</string>
+    <string name="comments_replies">Replies</string>
+    <string name="comments_reply">Reply</string>
+    <!-- Writing one. -->
+    <string name="comments_add">Add a comment…</string>
+    <string name="comments_add_reply">Add a reply…</string>
+    <string name="comments_replying_to">Replying to %s</string>
+    <string name="comments_reply_cancel">Cancel reply</string>
+    <string name="comments_send">Send comment</string>
+    <string name="comments_send_reply">Send reply</string>
+    <string name="comments_sign_in">Sign in to comment</string>
+    <string name="comments_cant">You can\'t comment here</string>
+    <string name="comments_again">YouTube didn\'t load this with your account. Try again</string>
+    <string name="comments_posted">Comment posted</string>
+    <string name="comments_reply_posted">Reply posted</string>
+    <string name="comments_held">YouTube has your comment but isn\'t showing it yet.</string>
+    <string name="comments_post_failed">Couldn\'t post your comment. Your text is still here.</string>
+    <string name="comments_reply_failed">Couldn\'t post your reply. Your text is still here.</string>
+    <string name="comments_unsure">YouTube didn\'t answer. Check if it\'s posted before you send it again.</string>
+    <string name="comments_like">Like</string>
+    <string name="comments_like_failed">Couldn\'t change that like.</string>
+    <string name="comments_sign_in_like">Sign in to like comments</string>
+    <plurals name="n_replies">
+        <item quantity="one">%s reply</item>
+        <item quantity="other">%s replies</item>
+    </plurals>
+    <plurals name="comments_likes">
+        <item quantity="one">%s like</item>
+        <item quantity="other">%s likes</item>
+    </plurals>
+    <string name="comments_hearted">Liked by the channel</string>
+    <string name="comments_by_channel">The channel</string>
+</resources>

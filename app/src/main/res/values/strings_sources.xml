@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Sources: audio sources of the user's own. Only a source's name and host are ever shown, never its address. -->
+    <string name="sources">Sources</string>
+    <string name="sources_none">Add an audio source of your own, and songs play from it when it has them. Aeri doesn\'t provide any sources.</string>
+    <string name="sources_row_none">Play songs from audio sources of your own</string>
+    <string name="sources_row_off">All switched off</string>
+    <!-- Sources a backup brought back without their address. In the first, %1$s is their names. -->
+    <string name="sources_row_waiting">Address needed: %1$s</string>
+    <string name="sources_waiting">Address needed</string>
+    <string name="sources_waiting_note">Your backup left these addresses out, as they can hold a private key. Type one again and that source is back with its settings.</string>
+    <string name="sources_address_of">Address of %1$s</string>
+    <string name="sources_remove_name">Remove %1$s</string>
+    <string name="sources_order">Asked in this order, before YouTube Music. Changes apply from the next song.</string>
+    <string name="sources_use">Downloads and mobile data</string>
+    <string name="sources_download">Download from sources</string>
+    <string name="sources_download_detail">Songs you download come from your sources when they have them. The original file is kept. Lossless files can be ten times the size or more.</string>
+    <string name="sources_mobile">Use sources on mobile data</string>
+    <string name="sources_mobile_detail">When off, songs come from YouTube Music on any connection that counts data.</string>
+    <string name="sources_add">Add a source</string>
+    <string name="sources_address">Source address</string>
+    <string name="sources_add_button">Add</string>
+    <string name="sources_add_note">The address is kept encrypted on this phone, with a key from the Android Keystore.</string>
+    <string name="sources_checking">Checking…</string>
+    <string name="sources_confirm">Add this source?</string>
+    <string name="sources_confirm_body">%1$s (%2$s) will be sent the title and artist of the songs you play and the ones up next, and of the ones you download if you switch on Download from sources, and can see your IP address. Aeri doesn\'t provide or check sources. Only add ones you trust and have the right to use.</string>
+    <string name="sources_confirm_do">Add source</string>
+    <string name="sources_added">Added %1$s (%2$s).</string>
+    <string name="sources_removed">Removed %1$s</string>
+    <string name="sources_not_saved">Couldn\'t save your sources. Try again.</string>
+    <string name="sources_bad_address">That isn\'t an address a source can have.</string>
+    <string name="sources_insecure">Use an https:// address. Plain http:// only works on this phone or your home network.</string>
+    <string name="sources_unreachable">Couldn\'t connect to that address. It may be down, or blocked by your network or internet provider.</string>
+    <string name="sources_not_one">That address didn\'t answer as a source does.</string>
+    <string name="sources_no_search">That source can\'t look up songs, so it can\'t be used.</string>
+    <string name="sources_declined">This source doesn\'t accept requests from Aeri.</string>
+    <string name="sources_already">That source is already in your list.</string>
+    <string name="sources_needs_network">This source is on your home network. Allow access to your local network to use it.</string>
+    <string name="sources_allow_network">Allow local network access</string>
+    <string name="sources_allow_network_detail">Android asks for it before a source on your home network can be used.</string>
+    <string name="sources_up">Move higher</string>
+    <string name="sources_down">Move lower</string>
+    <string name="sources_options">Options for %1$s</string>
+    <string name="sources_allow_downloads">Allow downloads</string>
+    <string name="sources_allow_downloads_detail">Songs you download can come from it, if the source lets them and Download from sources is on.</string>
+    <string name="sources_test">Test</string>
+    <string name="sources_test_detail">Asks it for one song, as when you play one.</string>
+    <string name="sources_answered">This source answered.</string>
+
+    <!-- A song's info while it plays: what its audio is and where it comes from. -->
+    <string name="sound_label">Audio</string>
+    <string name="sound_bits">%1$d-bit</string>
+    <string name="sound_kbps">%1$d kbps</string>
+    <string name="sound_khz">%1$s kHz</string>
+    <string name="sound_from">From %1$s</string>
+    <string name="sound_stream">YouTube Music stream</string>
+    <string name="sound_premium">Premium stream</string>
+    <string name="sound_downloaded">Downloaded</string>
+</resources>

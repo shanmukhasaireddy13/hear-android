@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Theme -->
+    <string name="set_theme">Theme</string>
+    <string name="look_aeri">Aeri</string>
+    <string name="look_aeri_detail">Pure black, with the album art\'s colors</string>
+    <string name="look_material">Material You</string>
+    <string name="look_material_detail">Android\'s own design, in colors that match your phone</string>
+    <string name="look_material_detail_old">Android\'s own design, in the album art\'s colors</string>
+    <string name="look_glass">Liquid Glass</string>
+    <string name="look_glass_detail">Clear glass over the album art\'s colors</string>
+    <string name="grp_colors">Colors</string>
+    <string name="look_mode">Mode</string>
+    <string name="look_mode_detail">Follow the phone, or pick one.</string>
+    <string name="look_mode_system">System</string>
+    <string name="look_mode_light">Light</string>
+    <string name="look_mode_dark">Dark</string>
+    <string name="look_mode_black">Black</string>
+    <string name="color_source">Color source</string>
+    <string name="color_source_detail">Where the accent color comes from.</string>
+    <string name="color_source_no_wallpaper">Where the accent color comes from. Wallpaper colors need Android 12 or later.</string>
+    <string name="color_wallpaper">Wallpaper</string>
+    <string name="color_wallpaper_detail">Matches your phone\'s wallpaper</string>
+    <string name="color_cover">Album art</string>
+    <string name="color_cover_detail">Changes with every song</string>
+    <string name="color_fixed">Fixed accent</string>
+    <string name="color_fixed_detail">One color everywhere</string>
+    <string name="accent_red">Red accent</string>
+    <string name="accent_orange">Orange accent</string>
+    <string name="accent_green">Green accent</string>
+    <string name="accent_blue">Blue accent</string>
+    <string name="accent_purple">Purple accent</string>
+    <string name="accent_pink">Pink accent</string>
+    <string name="grp_themes">Themes</string>
+    <string name="community_themes">Community themes</string>
+    <string name="community_themes_line">Themes made by other people will show up here.</string>
+    <string name="coming_soon">Coming soon</string>
+
+    <!-- Settings > Theme: shapes and text, background, covers -->
+    <string name="grp_shapes">Shapes and text</string>
+    <string name="corner_size">Corner size</string>
+    <string name="corner_size_detail">How round covers, boxes and buttons are.</string>
+    <string name="corners_square">Square</string>
+    <string name="corners_small">Small</string>
+    <string name="corners_standard">Standard</string>
+    <string name="corners_round">Round</string>
+    <string name="text_size_detail">On top of your phone\'s own font size.</string>
+    <string name="text_small">Small</string>
+    <string name="text_standard">Standard</string>
+    <string name="text_large">Large</string>
+    <string name="grp_background">Background</string>
+    <string name="background_theme">The look\'s own</string>
+    <string name="background_theme_detail">What %1$s comes with</string>
+    <string name="background_fade">Soft color</string>
+    <string name="background_fade_detail">A little of the cover\'s color at the top</string>
+    <string name="background_cover">Blurred cover</string>
+    <string name="background_cover_detail">The playing cover, blurred into its colors</string>
+    <string name="background_plain">Plain</string>
+    <string name="background_plain_detail">One flat color</string>
+    <string name="background_lights">Moving lights</string>
+    <string name="background_lights_detail">The cover\'s colors, drifting while music plays</string>
+    <string name="theme_motion">Theme motion</string>
+    <string name="theme_motion_detail">While music plays, the blurred cover flows. Not in battery saver, or with Reduce motion on.</string>
+    <string name="theme_motion_none">For the blurred cover, which is one of the backgrounds above</string>
+    <string name="theme_motion_old">The blurred cover needs Android 13 or later to move.</string>
+    <string name="grp_covers">Covers</string>
+    <string name="dim_bright">Dim bright covers</string>
+    <string name="dim_bright_detail">Darkens the background when the album art is bright, so the lyrics and titles over it stay easy to read. Dark covers are left as they are.</string>
+    <string name="dim_bright_light">In light mode bright covers are easy to read over already.</string>
+    <string name="hide_covers">Hide covers</string>
+    <string name="hide_covers_detail">Shows a plain tile in place of every cover. Colors then come from the look instead of the song.</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Updates (more of its text is in strings.xml). -->
+    <string name="update_wifi_only">Download on Wi-Fi only</string>
+    <string name="update_wifi_only_detail">Automatic downloads wait for Wi-Fi. Update now uses any connection.</string>
+    <string name="update_channel">Update channel</string>
+    <string name="update_channel_detail">Nightly gets every new alpha build. Stable isn\'t available yet.</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_nightly">Nightly</string>
+    <!-- A newer version as a row's title, with one of the lines below under it. -->
+    <string name="update_name">Aeri %1$s</string>
+    <string name="update_out">A new version is out.</string>
+    <string name="update_to_download">A new version is out (%1$s).</string>
+    <!-- How much is here, of how much. -->
+    <string name="update_downloading">Downloading, %1$s of %2$s</string>
+    <string name="update_downloading_unknown">Downloading, %1$s so far</string>
+    <string name="update_progress">Update download</string>
+    <string name="update_ready">Ready to install. The app closes while it installs.</string>
+    <string name="update_ready_named">Version %1$s is ready to install.</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_confirm">Confirm in Android\'s window to go on.</string>
+    <string name="update_now">Update now</string>
+    <string name="update_install">Install</string>
+    <string name="update_install_title">Install now?</string>
+    <string name="update_install_body">The music stops and the app closes while the update installs.</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="whats_new_in">What\'s new in %1$s</string>
+    <string name="skip_version">Skip this version</string>
+    <string name="toast_version_skipped">Version %1$s is skipped</string>
+
+    <!-- Why an update did not go through. -->
+    <string name="update_problem_offline">The download stopped. Check your connection and try again.</string>
+    <string name="update_problem_download">The download didn\'t finish. Try again.</string>
+    <string name="update_problem_gone">This release is no longer on GitHub.</string>
+    <string name="update_problem_elsewhere">The download led away from GitHub, so it was stopped.</string>
+    <string name="update_problem_space">There isn\'t enough free space for this update.</string>
+    <string name="update_problem_no_checksum">This release has no checksum, so the app can\'t check it and won\'t install it.</string>
+    <string name="update_problem_checksum">The download doesn\'t match the release\'s checksum, so it won\'t be installed. Try again.</string>
+    <string name="update_problem_damaged">Android can\'t read this update\'s package.</string>
+    <string name="update_problem_other_app">This update is for a different app, so it won\'t be installed.</string>
+    <string name="update_problem_other_key">This update is signed with a different key, so Android can\'t install it over this app.</string>
+    <string name="update_problem_not_newer">This update isn\'t newer than the version you have.</string>
+    <string name="update_problem_incompatible">This update doesn\'t work on this phone.</string>
+    <string name="update_problem_blocked">This phone doesn\'t allow installing the update.</string>
+    <string name="update_problem_install">Android couldn\'t install the update. Try again.</string>
+</resources>

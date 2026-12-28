@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card as the widget picker shows it before Android 12; later ones draw the layout itself. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="166dp"
+    android:viewportWidth="320"
+    android:viewportHeight="166">
+    <path
+        android:fillColor="#FF4A1A3A"
+        android:pathData="M26 0h268a26 26 0 0 1 26 26v114a26 26 0 0 1-26 26H26A26 26 0 0 1 0 140V26A26 26 0 0 1 26 0z" />
+    <path
+        android:fillColor="#FFFF9AD5"
+        android:pathData="M32 12h44a20 20 0 0 1 20 20v44a20 20 0 0 1-20 20H32A20 20 0 0 1 12 76V32A20 20 0 0 1 32 12z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M112 34h110a4 4 0 0 1 0 8H112a4 4 0 0 1 0-8z" />
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M111 51h78a3 3 0 0 1 0 6h-78a3 3 0 0 1 0-6zM111 66h56a3 3 0 0 1 0 6h-56a3 3 0 0 1 0-6z" />
+    <path
+        android:pathData="M34 137c-6-4.5-9-7.5-9-11.5a5 5 0 0 1 9-3a5 5 0 0 1 9 3c0 4-3 7-9 11.5z"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M127 122v16l-12.5-8zM110 122h3v16h-3z" />
+    <path
+        android:fillColor="#FFFF9AD5"
+        android:pathData="M178 130a24 24 0 1 0 48 0a24 24 0 1 0-48 0z" />
+    <path
+        android:fillColor="#FF2B0A1F"
+        android:pathData="M196 121v18l14-9z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M277 122v16l12.5-8zM291 122h3v16h-3z" />
+</vector>

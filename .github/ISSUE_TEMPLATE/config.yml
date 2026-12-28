@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://discord.gg/wj9ycNgHV6
+    about: Not sure something is a bug? Ask on Discord.
+  - name: Problem with the desktop app
+    url: https://github.com/grapedjuice/aeri/issues
+    about: Report it in the desktop app's repository.

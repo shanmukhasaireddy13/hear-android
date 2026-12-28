@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tip at the top of Settings. There is only one at a time, and only when it fits. -->
+<resources>
+    <string name="tip_close">Close this tip</string>
+
+    <string name="tip_battery">Does the music stop by itself?</string>
+    <!-- "Unrestricted" is what Android calls it on the page the button opens. -->
+    <string name="tip_battery_words">Your phone limits Aeri in the background. Under App info, set its battery use to Unrestricted.</string>
+    <string name="tip_battery_button">Open App info</string>
+
+    <string name="tip_data">Use less mobile data?</string>
+    <string name="tip_data_words">You are on mobile data. Data saver picks smaller streams.</string>
+    <string name="tip_data_button">Turn on Data saver</string>
+    <string name="tip_data_done">Data saver is on for mobile data</string>
+</resources>

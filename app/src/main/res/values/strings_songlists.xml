@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Over the songs of a playlist, album or Liked songs: finding, sorting, picking several. -->
+    <string name="find_in_playlist">Find in this playlist</string>
+    <string name="find_in_album">Find in this album</string>
+    <string name="find_in_podcast">Find in this podcast</string>
+    <!-- What was typed there matches none of its songs or episodes. -->
+    <string name="no_match_playlist">Nothing in this playlist matches that.</string>
+    <string name="no_match_album">Nothing in this album matches that.</string>
+    <string name="no_match_podcast">Nothing in this podcast matches that.</string>
+    <string name="sort_added">Date added</string>
+    <string name="sort_album_order">Album order</string>
+    <string name="sort_list_order">List order</string>
+    <string name="sort_reversed">Reversed</string>
+    <string name="sort_title">Title</string>
+    <string name="sort_artist">Artist</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_length">Length</string>
+    <string name="go_to_playing">Go to the playing song</string>
+    <string name="select_songs">Select songs</string>
+    <string name="select">Select</string>
+    <string name="select_all">All</string>
+    <string name="select_none">None</string>
+    <string name="pick_queue">Queue</string>
+    <string name="stop_selecting">Stop selecting</string>
+    <plurals name="n_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="toast_n_removed">
+        <item quantity="one">Removed %1$d song from %2$s</item>
+        <item quantity="other">Removed %1$d songs from %2$s</item>
+    </plurals>
+    <plurals name="remove_n_downloads_body">
+        <item quantity="one">%1$d song is taken off this phone. It still plays online.</item>
+        <item quantity="other">%1$d songs are taken off this phone. They still play online.</item>
+    </plurals>
+
+    <!-- Adding songs to playlists. -->
+    <plurals name="add_n_songs_title">
+        <item quantity="one">Add %1$d song to playlist</item>
+        <item quantity="other">Add %1$d songs to playlist</item>
+    </plurals>
+    <plurals name="add_to_n_playlists">
+        <item quantity="one">Add to %1$d playlist</item>
+        <item quantity="other">Add to %1$d playlists</item>
+    </plurals>
+    <string name="pick_playlist">Pick %1$s too</string>
+    <plurals name="toast_n_added">
+        <item quantity="one">Added %1$d song to %2$s</item>
+        <item quantity="other">Added %1$d songs to %2$s</item>
+    </plurals>
+    <plurals name="toast_added_to_playlists">
+        <item quantity="one">Added to %1$d playlist</item>
+        <item quantity="other">Added to %1$d playlists</item>
+    </plurals>
+    <string name="toast_all_in_playlists">Already in those playlists</string>
+    <string name="save_queue">Save as playlist</string>
+    <string name="save_queue_title">Save the queue as a playlist</string>
+</resources>

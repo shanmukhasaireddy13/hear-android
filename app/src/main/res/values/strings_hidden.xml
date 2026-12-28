@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hide song and Hide artist, and Settings › Hidden songs and artists. -->
+    <string name="hide_song">Hide song</string>
+    <string name="unhide_song">Unhide song</string>
+    <string name="hide_artist">Hide artist</string>
+    <string name="unhide_artist">Unhide artist</string>
+    <string name="unhide">Unhide</string>
+    <string name="unhide_name">Unhide %1$s</string>
+    <string name="toast_hidden">%1$s is hidden</string>
+    <string name="toast_unhidden">%1$s is no longer hidden</string>
+    <string name="set_hidden">Hidden songs and artists</string>
+    <string name="set_hidden_detail">Nothing is hidden</string>
+    <string name="hidden_artists">Hidden artists</string>
+    <string name="hidden_artists_none">No artists are hidden. To hide one, use Hide artist on their page or in a song\'s menu.</string>
+    <string name="hidden_songs">Hidden songs</string>
+    <string name="hidden_songs_none">No songs are hidden. To hide one, use Hide song in its menu.</string>
+    <string name="hidden_note">Playback skips hidden songs, and radio and autoplay leave them out. A hidden artist\'s songs are left out of lists and search too, but not on the artist\'s own page. A hidden song still plays when you tap it.</string>
+</resources>

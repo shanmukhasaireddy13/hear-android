@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on the app's icon. Each starts the app with its action (Shortcut.kt). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/nav_search">
+        <intent
+            android:action="io.github.grapedjuice.ytmrs.SEARCH"
+            android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
+            android:targetPackage="app.aerimusic.android" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_liked"
+        android:shortcutId="liked"
+        android:shortcutShortLabel="@string/liked_songs">
+        <intent
+            android:action="io.github.grapedjuice.ytmrs.LIKED"
+            android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
+            android:targetPackage="app.aerimusic.android" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_shuffle"
+        android:shortcutId="shuffle"
+        android:shortcutShortLabel="@string/shuffle_all">
+        <intent
+            android:action="io.github.grapedjuice.ytmrs.SHUFFLE"
+            android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
+            android:targetPackage="app.aerimusic.android" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_downloads"
+        android:shortcutId="downloads"
+        android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent
+            android:action="io.github.grapedjuice.ytmrs.DOWNLOADS"
+            android:targetClass="io.github.grapedjuice.ytmrs.MainActivity"
+            android:targetPackage="app.aerimusic.android" />
+    </shortcut>
+</shortcuts>

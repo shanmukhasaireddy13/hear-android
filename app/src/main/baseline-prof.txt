@@ -1,0 +1,97 @@
+# Compiled when the app is installed or soon after, so the first days are as smooth as later ones.
+# Names are the ones in the source: the release build turns them into its own. A rule for something
+# the app doesn't use costs nothing, it isn't in the release.
+#
+# H: compile it. S: it runs as the app starts. P: it runs after that.
+
+# The app: every screen, the player, the lyrics, the looks.
+HSPLio/github/grapedjuice/ytmrs/**->**(**)**
+Lio/github/grapedjuice/ytmrs/**;
+
+# Compose has rules of its own. These are the parts it leaves out that run here on the first frames
+# and while scrolling: shadows, touch, the big cards' pager, icons and text, lists that are state.
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/foundation/*;->**(**)**
+HSPLandroidx/compose/foundation/pager/**->**(**)**
+HSPLandroidx/compose/material3/*;->**(**)**
+HSPLandroidx/compose/material3/ripple/**->**(**)**
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/draw/**->**(**)**
+HSPLandroidx/compose/ui/input/pointer/**->**(**)**
+HSPLandroidx/compose/ui/platform/**->**(**)**
+HSPLandroidx/compose/ui/semantics/**->**(**)**
+HSPLandroidx/compose/ui/text/**->**(**)**
+Landroidx/compose/animation/**;
+Landroidx/compose/foundation/*;
+Landroidx/compose/foundation/pager/**;
+Landroidx/compose/material3/ripple/**;
+Landroidx/compose/runtime/**;
+Landroidx/compose/ui/draw/**;
+Landroidx/compose/ui/input/pointer/**;
+Landroidx/compose/ui/platform/**;
+Landroidx/compose/ui/semantics/**;
+Landroidx/compose/ui/text/**;
+
+# The search box, from the first tap on it.
+HPLandroidx/compose/foundation/text/input/**->**(**)**
+Landroidx/compose/foundation/text/input/**;
+
+# The window around it: Back, the edges of the screen, what goes with the screen's life.
+HSPLandroidx/activity/**->**(**)**
+HSPLandroidx/collection/**->**(**)**
+HSPLandroidx/core/view/**->**(**)**
+HSPLandroidx/emoji2/text/**->**(**)**
+HSPLandroidx/lifecycle/**->**(**)**
+HSPLandroidx/navigationevent/**->**(**)**
+Landroidx/activity/**;
+Landroidx/collection/**;
+Landroidx/core/view/**;
+Landroidx/navigationevent/**;
+
+# Covers: asked for, read and drawn while a list scrolls.
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+
+# The player has no rules of its own. Its session answers on the main thread at every change of song.
+HSPLandroidx/media3/common/**->**(**)**
+HSPLandroidx/media3/datasource/**->**(**)**
+HSPLandroidx/media3/decoder/**->**(**)**
+HSPLandroidx/media3/exoplayer/*;->**(**)**
+HSPLandroidx/media3/exoplayer/analytics/**->**(**)**
+HSPLandroidx/media3/exoplayer/audio/**->**(**)**
+HSPLandroidx/media3/exoplayer/mediacodec/**->**(**)**
+HSPLandroidx/media3/exoplayer/source/*;->**(**)**
+HSPLandroidx/media3/exoplayer/trackselection/**->**(**)**
+HSPLandroidx/media3/exoplayer/upstream/**->**(**)**
+HSPLandroidx/media3/extractor/*;->**(**)**
+HSPLandroidx/media3/extractor/mkv/**->**(**)**
+HSPLandroidx/media3/extractor/mp4/**->**(**)**
+HSPLandroidx/media3/session/**->**(**)**
+HSPLcom/google/common/base/**->**(**)**
+HSPLcom/google/common/collect/**->**(**)**
+HSPLcom/google/common/util/concurrent/**->**(**)**
+Landroidx/media3/common/**;
+Landroidx/media3/datasource/**;
+Landroidx/media3/exoplayer/*;
+Landroidx/media3/exoplayer/analytics/**;
+Landroidx/media3/exoplayer/audio/**;
+Landroidx/media3/exoplayer/mediacodec/**;
+Landroidx/media3/exoplayer/source/*;
+Landroidx/media3/exoplayer/trackselection/**;
+Landroidx/media3/exoplayer/upstream/**;
+Landroidx/media3/extractor/*;
+Landroidx/media3/session/**;
+Lcom/google/common/collect/**;
+
+# Every page and cover comes through these, and none of them has rules of its own: the network,
+# reading what it answers, and Kotlin's lists, text and coroutines.
+HSPLkotlin/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLkotlinx/serialization/**->**(**)**
+HSPLokhttp3/**->**(**)**
+HSPLokio/**->**(**)**
+Lkotlin/**;
+Lkotlinx/coroutines/**;
+Lkotlinx/serialization/**;
+Lokhttp3/**;
+Lokio/**;

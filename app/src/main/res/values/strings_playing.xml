@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Playback: songs kept because they were played -->
+    <string name="grp_played_songs">Played songs</string>
+    <string name="played_songs">Keep played songs</string>
+    <string name="played_songs_detail">Songs you play are kept on the phone, so playing one again doesn\'t download it again. Downloads still come first. Kept now: %1$s</string>
+    <string name="played_songs_space">Space for played songs</string>
+    <string name="size_mb">%1$d MB</string>
+    <string name="size_gb">%1$d GB</string>
+
+    <!-- Settings > Playback: how one song runs into the next -->
+    <string name="grp_between_songs">Between songs</string>
+    <string name="between_songs">Fade between songs</string>
+    <string name="between_off_detail">Songs play as they were made.</string>
+    <string name="between_fade">Fade</string>
+    <string name="between_fade_detail">The end of each song is turned down, and the start of the next one up. Albums played in order run on as they are.</string>
+    <string name="between_crossfade">Crossfade</string>
+    <string name="between_crossfade_detail">The end of each song blends into the start of the next. Albums played in order run on as they are. Off while you listen together.</string>
+    <string name="fade_length">Length</string>
+    <string name="fade_secs">%1$d s</string>
+    <string name="fade_style">Style</string>
+    <string name="fade_style_detail">Smooth starts and ends more gently.</string>
+    <string name="fade_linear">Linear</string>
+    <string name="fade_smooth">Smooth</string>
+    <string name="crossfade_skips">Crossfade when skipping</string>
+    <string name="crossfade_skips_detail">Also fade into the next song when you skip ahead. Going back or picking a song still switches right away.</string>
+    <string name="gapless">Gapless playback</string>
+    <string name="gapless_detail">Play consecutive songs without a pause between them, for albums and live sets that run together.</string>
+
+    <!-- Settings > Playback: parts of music videos that are not music -->
+    <string name="grp_music_videos">Music videos</string>
+    <string name="skip_parts">Skip non-music parts</string>
+    <string name="skip_parts_detail">Jump over talking, skits and sponsor breaks in music videos, as marked by the SponsorBlock community. Album songs don\'t have any.</string>
+    <string name="toast_part_skipped">Skipped a part that isn\'t music</string>
+
+    <!-- Settings > Playback: headphones coming and going -->
+    <string name="grp_unplug">Headphones and speakers</string>
+    <string name="pause_unplugged">Pause when unplugged</string>
+    <string name="pause_unplugged_detail">The music stops when headphones come out or a Bluetooth device is gone, instead of going on out loud.</string>
+    <string name="resume_plugged">Resume when plugged in</string>
+    <string name="resume_plugged_detail">Music that stopped that way plays again when headphones, a speaker or the car are back within half an hour. Music you paused stays paused.</string>
+
+    <!-- Song menu > Repeat a part -->
+    <string name="repeat_part">Repeat a part</string>
+    <string name="repeat_part_note">Tap Start here where the part begins and End here where it ends. It plays over and over until you stop it or another song plays.</string>
+    <string name="repeat_part_from">From %1$s. Tap End here where the part ends.</string>
+    <string name="repeat_part_from_to">Repeating %1$s to %2$s</string>
+    <string name="repeat_part_start">Start here</string>
+    <string name="repeat_part_end">End here</string>
+    <string name="repeat_part_stop">Stop</string>
+
+    <!-- A queue with songs the person added was replaced by something else -->
+    <string name="toast_queue_replaced">Your queue was replaced</string>
+</resources>

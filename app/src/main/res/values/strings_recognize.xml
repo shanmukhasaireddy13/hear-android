@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Recognizing the song around the phone: the sheet, the button in Search and the Quick Settings tile. -->
+    <string name="recognize">Recognize a song</string>
+    <string name="recognize_why">Aeri listens with the microphone for up to 12 seconds to find out what is playing. Nothing is recorded, and the sound never leaves your phone. Only a fingerprint of it goes to Shazam: a few kilobytes that can\'t be turned back into sound.</string>
+    <string name="recognize_allow">Allow the microphone</string>
+    <string name="recognize_hint">Hold your phone near the music.</string>
+    <string name="recognize_listen">Listen</string>
+    <string name="recognize_listening">Listening…</string>
+    <string name="recognize_asking">Asking Shazam…</string>
+    <string name="recognize_stop">Stop</string>
+    <string name="recognize_found">Found it</string>
+    <string name="recognize_unsure">No sure match on YouTube Music.</string>
+    <string name="recognize_again">Listen again</string>
+    <string name="recognize_no_match">Shazam doesn\'t know this one.</string>
+    <string name="recognize_no_microphone">Couldn\'t use the microphone. Another app may be using it.</string>
+    <string name="recognize_silent">The microphone gives no sound. Check that it\'s on in Quick Settings and that no call is using it.</string>
+    <string name="recognize_too_quiet">Too quiet to tell. Hold your phone closer to the music.</string>
+    <string name="recognize_offline">Couldn\'t reach Shazam. Check your connection.</string>
+    <string name="recognize_no_answer">Shazam didn\'t answer.</string>
+    <string name="recognize_resting">Shazam needs a break.</string>
+    <string name="recognize_retry_in">Try again in %1$d s</string>
+    <string name="recognize_before">Found before</string>
+</resources>

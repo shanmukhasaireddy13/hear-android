@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Choosing lyrics by hand -->
+    <string name="lyrics_search">Search lyrics</string>
+    <string name="lyrics_search_title">Title</string>
+    <string name="lyrics_search_artist">Artist</string>
+    <string name="lyrics_search_album">Album (optional)</string>
+    <string name="lyrics_search_length">Length, 3:45</string>
+    <string name="lyrics_search_go">Search</string>
+    <string name="lyrics_searching">Searching…</string>
+    <string name="lyrics_search_none">No lyrics found. Try another spelling of the title or artist, or open a file.</string>
+    <string name="lyrics_search_failed">Couldn\'t reach the lyrics sources. Check your connection and try again.</string>
+    <string name="lyrics_use">Use these lyrics</string>
+    <string name="lyrics_saved">Lyrics saved for this song</string>
+    <string name="lyrics_not_saved">Not enough storage to keep these lyrics</string>
+    <string name="lyrics_open_file">Open a file</string>
+    <string name="lyrics_use_sources">Back to the sources</string>
+    <string name="lyrics_back_to_sources">Using the lyrics sources again</string>
+    <string name="lyrics_file_unreadable">Couldn\'t open that file</string>
+    <string name="lyrics_file_too_large">That file is too large to be lyrics (over 2 MB)</string>
+    <string name="lyrics_file_not_text">That file isn\'t text, so it can\'t be read as lyrics</string>
+    <string name="lyrics_file_empty">There are no lyrics in that file</string>
+    <string name="lyrics_no_file_picker">This phone has no app to pick a file with</string>
+    <string name="lyrics_offset_reset">Reset timing</string>
+    <plurals name="lyrics_lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <string name="source_netease">NetEase Cloud Music</string>
+    <string name="source_file">From a file</string>
+    <string name="lyrics_from_file">Lyrics from a file on this phone</string>
+
+    <!-- Copying and sharing -->
+    <string name="lyrics_copy">Copy</string>
+    <string name="lyrics_copy_all">Copy all</string>
+    <string name="lyrics_copied">Lyrics copied</string>
+    <string name="lyrics_pick">Pick to copy or share</string>
+    <string name="lyrics_pick_note">Hold a line on the Lyrics screen to copy it, or to share up to five lines as a picture.</string>
+    <string name="lyrics_picked">%1$d of %2$d lines</string>
+    <string name="lyrics_pick_full">A picture takes up to %1$d lines</string>
+    <string name="lyrics_pick_cancel">Stop picking lines</string>
+    <string name="lyrics_share_picture">Share as a picture</string>
+    <string name="lyrics_share_failed">Couldn\'t share the picture</string>
+
+    <string name="lyrics_sideways">Full screen, sideways</string>
+    <string name="lyrics_upright">Back to upright</string>
+
+    <!-- The look -->
+    <string name="grp_lyrics_look">Look</string>
+    <string name="lyrics_look">Look</string>
+    <string name="align_right">Right</string>
+    <string name="lyrics_weight">Text weight</string>
+    <string name="lyrics_weight_medium">Medium</string>
+    <string name="lyrics_weight_bold">Bold</string>
+    <string name="lyrics_weight_heavy">Heavy</string>
+    <string name="lyrics_spacing">Line spacing</string>
+    <string name="lyrics_spacing_tight">Tight</string>
+    <string name="lyrics_spacing_normal">Normal</string>
+    <string name="lyrics_spacing_wide">Wide</string>
+    <string name="lyrics_motion">Movement</string>
+    <string name="lyrics_motion_glide">Glide</string>
+    <string name="lyrics_motion_spring">Spring</string>
+    <string name="lyrics_motion_fade">Fade</string>
+    <string name="lyrics_motion_detail">How the lyrics go from line to line.</string>
+    <string name="lyrics_dim_far">Dim far lines</string>
+    <string name="lyrics_dim_far_detail">Lines further from the one being sung are darker.</string>
+    <string name="lyrics_hide_controls">Hide the controls</string>
+    <string name="lyrics_hide_controls_detail">They go after 8 seconds without a touch while a song plays. A tap brings them back.</string>
+
+    <string name="lyrics_np_line">Line on Now Playing</string>
+    <string name="lyrics_np_line_detail">The line being sung, above the seek bar. A tap on it opens the lyrics.</string>
+
+    <!-- Translation -->
+    <string name="grp_lyrics_translation">Translation and romanization</string>
+    <string name="lyrics_fallback_lang">Fallback language</string>
+    <string name="lyrics_fallback_detail">%1$s. Used when a song is already in the main language.</string>
+    <string name="lyrics_fallback_none">None</string>
+    <string name="lyrics_leave_langs">Don\'t translate</string>
+    <string name="lyrics_leave_none">No languages</string>
+    <string name="lyrics_leave_note">Lyrics in these languages stay as they are when their source says which language they are in. Romanization still works.</string>
+    <string name="lyrics_romanized_only">Romanized lyrics only</string>
+    <string name="lyrics_romanized_only_detail">In place of each line, instead of under it. A line without one stays as it is.</string>
+
+    <!-- Settings > Lyrics > Lyrics sources -->
+    <string name="grp_lyrics_from">Where they come from</string>
+    <string name="lyrics_sources">Lyrics sources</string>
+    <string name="lyrics_sources_detail">Their order, and which are used</string>
+    <string name="grp_lyrics_order">Tried in this order</string>
+    <string name="lyrics_sources_note">Drag a source to move it, or switch it off to skip it. Lyrics options picks a different one for a single song.</string>
+    <string name="lyrics_netease_note">NetEase finds the song by its title, artist and length. It is strong on Chinese songs, and often has a Chinese translation and romanization. It is only asked while one of its sources is on.</string>
+    <string name="lyrics_sources_reset">Reset to the usual order</string>
+    <string name="lyrics_source_up">Move up</string>
+    <string name="lyrics_source_down">Move down</string>
+</resources>

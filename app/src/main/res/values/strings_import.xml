@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bringing playlists in from other services: Settings > Import playlists -->
+    <string name="import_playlists">Import playlists</string>
+    <!-- On the Library's button for it -->
+    <string name="import_short">Import</string>
+    <string name="import_detail">From your Spotify account, a Spotify link or a file</string>
+    <!-- A service's name, over what can be done with it -->
+    <string name="import_spotify">Spotify</string>
+    <!-- Also the title of the page it opens -->
+    <string name="import_spotify_sign_in">Sign in to Spotify</string>
+    <string name="import_spotify_sign_in_detail">Your own playlists and Liked Songs</string>
+    <string name="import_spotify_yours">Your Spotify playlists</string>
+    <string name="import_spotify_yours_detail">Private ones and Liked Songs too</string>
+    <string name="import_spotify_sign_out">Sign out of Spotify</string>
+    <!-- Over Spotify's sign-in page, once one of the three was tapped there -->
+    <string name="import_spotify_use_email">Signing in with Google, Facebook or Apple doesn\'t work here. Enter the email of your Spotify account, and Spotify sends you a code.</string>
+    <string name="import_files">Files</string>
+    <string name="import_from_file">Choose a file</string>
+    <string name="import_from_file_detail">CSV, M3U, a zip of them, or Apple Music\'s library as XML</string>
+    <string name="import_from_spotify">Paste a Spotify link</string>
+    <string name="import_from_spotify_detail">Any public playlist, without signing in</string>
+    <string name="import_files_note">Exportify, TuneMyMusic and Soundiiz save your playlists from other services as CSV files. Files exported from this app and from YouTube work too.</string>
+    <string name="import_link_title">Spotify playlist</string>
+    <string name="import_link_hint">Link to the playlist</string>
+    <string name="import_link_read">Continue</string>
+
+    <string name="import_reading">Reading the playlists…</string>
+    <string name="import_reading_spotify">Reading your Spotify playlists</string>
+
+    <!-- Which of the playlists on Spotify to read -->
+    <string name="import_pick">Pick your playlists</string>
+    <!-- %1$s is a name -->
+    <string name="import_spotify_as">Signed in to Spotify as %1$s</string>
+    <string name="import_pick_all">Select all</string>
+    <string name="import_pick_none">Select none</string>
+    <string name="import_pick_empty">There are no playlists on this Spotify account.</string>
+    <string name="import_spotify_sign_in_again">Sign in again</string>
+
+    <!-- What to import, and where to -->
+    <string name="import_choose">Playlists to import</string>
+    <string name="import_whole">Every song in the library · %1$s</string>
+    <string name="import_to">Save to</string>
+    <string name="import_to_account">YouTube Music</string>
+    <string name="import_to_account_detail">Private playlists on your account</string>
+    <string name="import_to_phone_detail">Only in this app</string>
+    <string name="import_signed_out">You\'re not signed in to YouTube Music, so the playlists are saved on this phone.</string>
+    <string name="import_find">Find the songs</string>
+    <!-- %1$s is "120 songs", %2$d is minutes -->
+    <string name="import_time">%1$s to look for. This can take about %2$d min. It goes on while the app is open or music plays.</string>
+    <string name="import_unread_some">Spotify didn\'t give %1$s, so they are missing here.</string>
+    <string name="import_unread">Spotify only gave the first 100 songs of this playlist. To get all of it, save the playlist as a CSV file and import that.</string>
+    <plurals name="import_missed">
+        <item quantity="one">Spotify didn\'t give %1$s of the playlists.</item>
+        <item quantity="other">Spotify didn\'t give %1$s of the playlists.</item>
+    </plurals>
+    <plurals name="import_others">
+        <item quantity="one">%1$s podcast episode or file of your own was left out.</item>
+        <item quantity="other">%1$s podcast episodes or files of your own were left out.</item>
+    </plurals>
+    <plurals name="import_skipped">
+        <item quantity="one">%1$s row had no song in it.</item>
+        <item quantity="other">%1$s rows had no song in them.</item>
+    </plurals>
+
+    <!-- At work -->
+    <string name="import_searching">Looking for songs on YouTube Music</string>
+    <string name="import_checking">Checking the ones that aren\'t certain</string>
+    <string name="import_saving">Saving your playlists</string>
+    <string name="import_done_of">%1$s of %2$s</string>
+    <string name="import_stop">Stop</string>
+    <string name="import_go_on">Continue</string>
+    <string name="import_stopped">Stopped. What was found so far is kept.</string>
+    <string name="import_drop_title">Discard this import?</string>
+    <string name="import_drop_body">What was found so far is lost. Playlists that were already saved stay.</string>
+    <string name="import_drop">Discard</string>
+
+    <!-- The songs that aren't certain -->
+    <plurals name="import_to_check">
+        <item quantity="one">%1$s song to check</item>
+        <item quantity="other">%1$s songs to check</item>
+    </plurals>
+    <string name="import_check_detail">These may not be the same songs. Tap one to pick another. The ones you don\'t decide on are left out.</string>
+    <string name="import_use_all">Use all suggestions</string>
+    <string name="import_maybe">Maybe: %1$s</string>
+    <string name="import_left_out">Left out</string>
+    <string name="import_nothing_close">Nothing close was found</string>
+    <string name="import_leave_out">Leave it out</string>
+    <string name="import_video">Video</string>
+    <plurals name="import_save_songs">
+        <item quantity="one">Save %1$s song</item>
+        <item quantity="other">Save %1$s songs</item>
+    </plurals>
+
+    <!-- Done -->
+    <string name="import_done">Import finished</string>
+    <!-- %1$s and %2$s are numbers -->
+    <plurals name="import_found_of">
+        <item quantity="one">%1$s of %2$s song</item>
+        <item quantity="other">%1$s of %2$s songs</item>
+    </plurals>
+    <string name="import_none_found">None of its songs were found</string>
+    <string name="import_not_in">Not imported</string>
+    <string name="import_another">Import another</string>
+    <string name="import_unnamed">Imported playlist</string>
+
+    <!-- What went wrong -->
+    <string name="import_error_empty">That file is empty.</string>
+    <string name="import_error_not_text">This app can\'t read that kind of file. Choose a CSV, M3U or XML file, or a zip of them.</string>
+    <string name="import_error_no_titles">There are no song titles in that file.</string>
+    <string name="import_error_not_songs">That file is a list of albums or artists. Choose one with songs.</string>
+    <string name="import_error_no_songs">There are no songs in that list.</string>
+    <string name="import_error_backup">That\'s a backup. Use Restore a backup in Settings › Backup.</string>
+    <string name="import_error_too_big">That file is too big.</string>
+    <string name="import_error_unreadable">That file couldn\'t be opened.</string>
+    <string name="import_error_not_a_link">That isn\'t a link to a Spotify playlist.</string>
+    <string name="import_error_not_public">Spotify doesn\'t show that playlist to others. If it\'s yours, sign in to Spotify and pick it from your playlists. Or make it public, then try again.</string>
+    <string name="import_error_offline">There was no answer. Check your connection, then try again.</string>
+    <string name="import_error_refused">YouTube Music is turning searches down for now. Try again in a while.</string>
+    <string name="import_error_spotify_signed_out">Spotify signed you out. Sign in again to go on.</string>
+    <string name="import_error_spotify_refused">Spotify isn\'t answering as it should for now. Try again in a while.</string>
+    <string name="import_error_account">You\'re signed out of YouTube Music, or signed in to another account than the one this import began with.</string>
+    <string name="import_error_not_saved">YouTube Music didn\'t save the playlist. Look in your library before you continue: it may be there already.</string>
+    <!-- One of the messages above, and a short code to pass on to whoever makes this app, like "library 403": words of its own that stay as they are -->
+    <string name="import_error_code">%1$s (%2$s)</string>
+
+    <!-- Toasts while another page is open -->
+    <plurals name="toast_import_done">
+        <item quantity="one">Import finished: %1$s of %2$s song</item>
+        <item quantity="other">Import finished: %1$s of %2$s songs</item>
+    </plurals>
+    <string name="toast_import_stopped">The import stopped. %1$s</string>
+    <plurals name="toast_import_check">
+        <item quantity="one">Your import has %1$s song to check, in Settings › Import playlists</item>
+        <item quantity="other">Your import has %1$s songs to check, in Settings › Import playlists</item>
+    </plurals>
+
+    <!-- In the Library of someone who is signed in: a playlist that is not on the account. %1$s is "12 songs" -->
+    <string name="phone_playlist_count">This phone · %1$s</string>
+</resources>

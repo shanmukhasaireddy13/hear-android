@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Equalizer, and Settings > Speed and effects -->
+    <string name="set_sound">Sound</string>
+    <string name="set_speed_detail">Speed, transpose, reverb</string>
+    <string name="reverb">Reverb</string>
+    <string name="reverb_detail">Songs sound as if played in a room or a hall. Only you hear it: downloads don\'t get it.</string>
+    <string name="less_reverb">Less reverb</string>
+    <string name="more_reverb">More reverb</string>
+    <string name="room_room">Room</string>
+    <string name="room_hall">Hall</string>
+    <string name="room_big_hall">Big hall</string>
+    <string name="percent">%1$d%%</string>
+    <string name="grp_headphones">Headphones</string>
+    <string name="crossfeed">Headphone crossfeed</string>
+    <string name="crossfeed_detail">Let each ear hear a little of the other side\'s bass, as from speakers in front of you, so songs panned hard to one side are easier on the ears.</string>
+    <string name="crossfeed_light">Light</string>
+    <string name="crossfeed_medium">Medium</string>
+    <string name="crossfeed_strong">Strong</string>
+    <string name="mono_audio">Mono audio</string>
+    <string name="mono_audio_detail">Play both channels in each ear: for one earbud, or hearing in one ear.</string>
+    <string name="balance">Balance</string>
+    <string name="balance_detail">Move the sound toward the left or right ear. It stays as loud overall.</string>
+    <string name="balance_center">Center</string>
+    <string name="balance_left">Left %1$d%%</string>
+    <string name="balance_right">Right %1$d%%</string>
+    <string name="more_left">More to the left</string>
+    <string name="more_right">More to the right</string>
+
+    <!-- Settings > Equalizer > Headphone presets -->
+    <string name="headphone_presets">Headphone presets</string>
+    <string name="headphone_presets_detail">Set the bands to make your model sound even</string>
+    <string name="search_headphones">Search headphones</string>
+    <string name="headphones_unreachable">Couldn\'t get the list</string>
+    <string name="headphones_unreachable_line">Check your connection and try again.</string>
+    <string name="headphones_count">%1$s headphones. Search for yours.</string>
+    <string name="headphones_none">No headphones by that name.</string>
+    <string name="connected_now">Connected now</string>
+    <string name="measured_by">Measured by %1$s</string>
+    <string name="headphones_fetching">Getting its curve…</string>
+    <string name="headphones_no_curve">Couldn\'t get the curve for that one</string>
+    <string name="headphones_set">Equalizer set for %1$s</string>
+    <string name="headphones_note">The curves are from AutoEq, which works them out from published measurements. A model can be listed more than once: each is a different measurement.</string>
+
+    <!-- Settings > Equalizer > Your presets -->
+    <string name="grp_own_presets">Your presets</string>
+    <string name="save_preset">Save as a preset</string>
+    <string name="save_preset_detail">Keep the bands as they are now under a name</string>
+    <string name="preset_name">Preset name</string>
+    <string name="preset_saved">Saved %1$s</string>
+    <string name="rename_preset">Rename preset</string>
+    <string name="preset_name_taken">Another preset has that name</string>
+    <string name="preset_more">Options for %1$s</string>
+    <string name="copy_as_text">Copy as text</string>
+    <string name="delete_preset">Delete</string>
+    <string name="preset_copied">Preset copied</string>
+    <string name="preset_deleted">Deleted %1$s</string>
+    <string name="paste_preset">Add from the clipboard</string>
+    <string name="paste_preset_detail">A preset copied as text, or GraphicEQ and filter lines from another equalizer</string>
+    <string name="paste_preset_none">There\'s no preset in what you copied</string>
+
+    <!-- A song's info: what normalization does to it. %1$s is a number of decibels. -->
+    <string name="turned_up">Turned up %1$s dB</string>
+    <string name="turned_down">Turned down %1$s dB</string>
+    <string name="loudness_level">Already at the level</string>
+    <string name="loudness_unknown">No loudness figure from YouTube, so it plays as it is</string>
+
+    <!-- Songs remembered with a sound of their own -->
+    <string name="grp_song_sounds">Songs</string>
+    <string name="own_sound">Has its own sound</string>
+    <string name="remember_song">Remember for this song</string>
+    <string name="remember_song_detail">“%1$s” keeps this speed, pitch, reverb and equalizer</string>
+    <string name="remembered_songs">Remembered songs</string>
+    <string name="remembered_songs_detail">Songs with a speed, reverb or equalizer of their own</string>
+    <string name="remembered_songs_none">Turn on Remember for this song while one plays, on the speed sheet or the equalizer page.</string>
+    <plurals name="songs_remembered">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="song_sounds_forgotten">
+        <item quantity="one">Forgot this song\'s own sound</item>
+        <item quantity="other">Forgot the sound of %1$d songs</item>
+    </plurals>
+    <string name="forget_song">Forget %1$s</string>
+    <string name="forget_all">Forget all</string>
+    <string name="forget_all_ask">Every remembered song goes back to your usual sound.</string>
+    <string name="reverb_amount">Reverb %1$d%%</string>
+    <string name="sound_plain">Plain</string>
+
+    <!-- One-tap sounds, on the speed sheet -->
+    <string name="slowed_reverb">Slowed + reverb</string>
+    <string name="sped_up">Sped up</string>
+    <string name="night">Night</string>
+    <string name="night_detail">Loud parts are turned down and there is less bass, to listen without waking anyone</string>
+
+    <!-- The equalizer kept for an output: the phone's speaker, wired headphones, a Bluetooth device. %1$s is its name. -->
+    <string name="grp_outputs">Speaker and headphones</string>
+    <string name="output_speaker">Phone speaker</string>
+    <string name="output_wired">Wired headphones</string>
+    <string name="keep_for_output">Keep for this output</string>
+    <string name="keep_for_output_detail">%1$s: music there always plays with this equalizer</string>
+    <string name="keep_for_output_song">%1$s: every song but this one, which has its own equalizer</string>
+    <string name="equalizer_off">Equalizer off</string>
+    <string name="output_forgotten">Forgot the equalizer for %1$s</string>
+
+    <!-- The sleep timer's sheet: how it ends -->
+    <string name="sleep_finish">Finish the song</string>
+    <string name="sleep_finish_detail">When the minutes run out, the song goes on to its end</string>
+    <string name="sleep_fade">Fade out</string>
+    <string name="sleep_fade_detail">The music gets quieter over the last 20 seconds</string>
+</resources>

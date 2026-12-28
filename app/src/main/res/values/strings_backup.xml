@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Backup -->
+    <string name="grp_backup">Backup</string>
+    <string name="set_backup_detail">Save, restore, or back up every week</string>
+    <string name="backup_save">Save a backup</string>
+    <string name="backup_save_detail">One file with your settings, playlists, liked songs, history and sources</string>
+    <string name="backup_restore">Restore a backup</string>
+    <string name="backup_restore_detail">You see what is in the file before anything changes</string>
+    <string name="backup_undo">Undo the last restore</string>
+    <string name="backup_undo_detail">Goes back to how this phone was on %1$s. What you changed since then is lost.</string>
+    <string name="backup_undo_title">Undo the restore?</string>
+    <string name="backup_undo_body">Settings, playlists, liked songs and history go back to how they were on %1$s. What you changed or played since then is lost. The app starts again.</string>
+    <string name="backup_auto">Automatic backup</string>
+    <string name="backup_auto_detail">Once a week, to a folder you choose. The last five are kept. Sign-ins are never in them.</string>
+    <string name="backup_folder">Backup folder</string>
+    <string name="backup_change_folder">Change folder</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_last">Last backup: %1$s</string>
+    <string name="backup_none_yet">No backup yet</string>
+    <string name="backup_auto_failed">The last backup didn\'t work. %1$s</string>
+
+    <!-- The sheet before a backup is saved -->
+    <string name="backup_what">It has your settings, equalizer presets, playlists and liked songs kept on this phone, hidden songs and artists, listening history and your sources. Downloads and your YouTube Music library are not in it.</string>
+    <string name="backup_sign_ins">Include sign-ins and private addresses</string>
+    <string name="backup_sign_ins_detail">Your Google, Last.fm and ListenBrainz sign-ins, and the full addresses of your sources</string>
+    <string name="backup_sign_ins_warning">Anyone who gets this file can use your accounts. The file isn\'t locked, so keep it somewhere only you can open.</string>
+    <string name="backup_choose_place">Choose where to save</string>
+
+    <!-- The sheet before a backup is restored -->
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_made">Made %1$s with Aeri %2$s</string>
+    <string name="restore_body">Your settings, liked songs and playlists on this phone are replaced by the ones in it. Listening history is added together. The app starts again, and you can undo this for a week.</string>
+    <string name="restore_signs_in">It has sign-ins: this phone will use the accounts in it.</string>
+    <string name="restore_adds_sources">It adds audio sources, which songs can then play from: %1$s.</string>
+    <string name="restore_sources">These sources need their address again, as it was left out of the backup: %1$s. You can type it in Settings › Sources.</string>
+    <string name="restore_do">Restore</string>
+    <plurals name="backup_liked">
+        <item quantity="one">%1$s liked song</item>
+        <item quantity="other">%1$s liked songs</item>
+    </plurals>
+    <plurals name="backup_playlists">
+        <item quantity="one">%1$s playlist</item>
+        <item quantity="other">%1$s playlists</item>
+    </plurals>
+
+    <!-- How it went -->
+    <string name="toast_backup_saved">Backup saved</string>
+    <string name="toast_restored">Backup restored</string>
+    <string name="toast_restored_no_sign_ins">Backup restored, but not the sign-ins. Sign in again in Settings.</string>
+    <string name="toast_restore_undone">The restore is undone</string>
+    <string name="toast_restore_not_undone">The restore can\'t be undone right now, so nothing was changed. Free up some space, then try again.</string>
+    <string name="toast_restore_half_back">Not everything is back the way it was yet. Free up some space, then undo the restore again.</string>
+    <string name="toast_restore_failed">The backup couldn\'t be restored. Everything is as it was.</string>
+    <string name="backup_not_one">That file isn\'t an Aeri backup.</string>
+    <string name="backup_newer">That backup is from a newer version of Aeri. Update the app, then try again.</string>
+    <string name="backup_damaged">That backup is damaged, so nothing was changed.</string>
+    <string name="backup_too_big">That file is too big to be a backup.</string>
+    <string name="backup_unreachable">Couldn\'t reach the file or folder. Check that it\'s still there and there is room.</string>
+    <string name="backup_no_sign_ins">Couldn\'t read your sign-ins just now. Try again, or leave them out.</string>
+    <string name="backup_no_picker">This phone has no app to pick files with.</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Filters and language › Lists. -->
+    <string name="grp_lists">Lists</string>
+    <string name="play_songs">Play songs, not music videos</string>
+    <string name="play_songs_detail">A music video plays as its album recording when there is one, without intros and skits.</string>
+    <string name="hide_videos">Hide music videos</string>
+    <string name="hide_videos_detail">Lists, search and radio have songs only. Your library and your own playlists keep theirs.</string>
+    <string name="hide_shorts">Hide \"Heard in Shorts\"</string>
+    <string name="hide_shorts_detail">Leaves that row out of Home.</string>
+    <string name="dim_disliked">Dim disliked songs</string>
+    <string name="dim_disliked_detail">Shows songs you disliked in muted colors.</string>
+    <!-- An album or playlist whose every song is left out by those switches. -->
+    <string name="all_left_out">Settings › Filters and language leaves out every song here.</string>
+</resources>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library › Uploads: songs from this phone to the account. The button, and what a screen reader says for it. -->
+    <string name="upload_short">Upload</string>
+    <string name="upload_songs">Upload songs</string>
+    <plurals name="toast_uploading">
+        <item quantity="one">Uploading %d song</item>
+        <item quantity="other">Uploading %d songs</item>
+    </plurals>
+    <string name="upload_metered_title">Upload on mobile data?</string>
+    <!-- How many songs, and their size together ("12 MB"). -->
+    <plurals name="upload_metered_body">
+        <item quantity="one">That\'s %1$d song, %2$s.</item>
+        <item quantity="other">That\'s %1$d songs, %2$s together.</item>
+    </plurals>
+
+    <!-- While songs are uploaded: the 2nd of 5. -->
+    <string name="uploading_of">Uploading %1$d of %2$d</string>
+    <string name="upload_progress">Upload progress</string>
+    <string name="upload_cancel_all">Cancel all</string>
+    <string name="upload_cancel_song">Cancel uploading %1$s</string>
+    <plurals name="uploads_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+
+    <!-- Songs that couldn't be uploaded, each with one of the reasons under it. -->
+    <string name="uploads_failed">Not uploaded</string>
+    <!-- What a screen reader says for Try again. -->
+    <string name="upload_retry_song">Try again to upload %1$s</string>
+    <string name="upload_dismiss_song">Dismiss %1$s</string>
+    <string name="upload_error_signed_out">Sign in to upload songs. Settings has it, under Account.</string>
+    <string name="upload_error_other_account">Another account is signed in now</string>
+    <string name="upload_error_already_there">Already in your uploads</string>
+    <string name="upload_error_type">YouTube Music only takes MP3, M4A, FLAC, OGG and WMA files</string>
+    <string name="upload_error_too_large">Larger than 300 MB</string>
+    <string name="upload_error_unreadable">Couldn\'t read this file</string>
+    <string name="upload_error_offline">No connection</string>
+    <string name="upload_error_not_allowed">This account can\'t upload songs. Channels of a brand account can\'t either: switch to your own channel in Settings, under Account.</string>
+    <string name="upload_error_refused">YouTube Music didn\'t take this file</string>
+    <string name="upload_error_time_limit">Android stopped the upload. Open the app and try again.</string>
+
+    <!-- Uploaded, but not in the list yet. -->
+    <plurals name="uploads_arriving">
+        <item quantity="one">%d song uploaded. YouTube Music may take a few minutes to process it, then it shows up here.</item>
+        <item quantity="other">%d songs uploaded. YouTube Music may take a few minutes to process them, then they show up here.</item>
+    </plurals>
+    <string name="upload_dismiss_note">Dismiss</string>
+</resources>

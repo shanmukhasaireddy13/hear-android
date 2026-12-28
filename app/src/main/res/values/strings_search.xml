@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What Search opens with, above Moods and genres. -->
+    <string name="opened_lately">Opened lately</string>
+    <string name="your_artists">Your artists</string>
+    <string name="remove_from_opened">Remove from Opened lately</string>
+    <string name="remove_from_your_artists">Remove from Your artists</string>
+    <string name="toast_removed_name">Removed “%1$s”</string>
+    <string name="toast_recent_cleared">Cleared your recent searches</string>
+
+    <!-- A search that found nothing. -->
+    <string name="no_results_for">No results for “%1$s”</string>
+    <string name="did_you_mean">Did you mean</string>
+    <!-- Over the other places to look, after "Did you mean"; look_in when there is none. -->
+    <string name="or_look_in">Or look in</string>
+    <string name="look_in">Look in</string>
+    <!-- All kinds of results rather than one. -->
+    <string name="look_everywhere">Everything</string>
+    <string name="your_library">Your library</string>
+</resources>

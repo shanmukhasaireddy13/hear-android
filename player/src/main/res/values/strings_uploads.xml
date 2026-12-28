@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notification while songs are uploaded to the account. -->
+    <string name="uploads_channel">Uploads</string>
+    <plurals name="uploading_songs">
+        <item quantity="one">Uploading %d song</item>
+        <item quantity="other">Uploading %d songs</item>
+    </plurals>
+    <!-- Which song is being uploaded: the 2nd of 5. -->
+    <string name="upload_place">%1$d of %2$d</string>
+    <string name="upload_cancel">Cancel</string>
+    <!-- The notification when some failed while the app was not in view. -->
+    <plurals name="songs_not_uploaded">
+        <item quantity="one">%d song couldn\'t be uploaded</item>
+        <item quantity="other">%d songs couldn\'t be uploaded</item>
+    </plurals>
+    <string name="songs_not_uploaded_text">Library › Uploads says why</string>
+</resources>

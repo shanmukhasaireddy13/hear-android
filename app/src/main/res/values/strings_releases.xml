@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The daily look for new releases from the artists the account follows. The notification's own words are in the player module. -->
+    <string name="followed_releases">New from artists you follow</string>
+    <string name="tell_releases">Tell me about new releases</string>
+    <string name="tell_releases_detail">Looks once a day at the artists you follow and sends one notification</string>
+    <string name="tell_releases_signed_out">Sign in to use this with the artists you follow</string>
+    <string name="found_lately">Found lately</string>
+    <string name="found_lately_none">Nothing yet</string>
+    <plurals name="found_releases">
+        <item quantity="one">%d release</item>
+        <item quantity="other">%d releases</item>
+    </plurals>
+    <string name="releases_notices_off">Notifications for Aeri are turned off in Android\'s settings</string>
+    <string name="followed_releases_empty">New albums, singles and EPs from the artists you follow show up here.</string>
+</resources>

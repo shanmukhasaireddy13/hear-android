@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_strip">Player</string>
+    <string name="widget_strip_detail">The song with its cover, Play and Next</string>
+    <string name="widget_card">Player, large</string>
+    <string name="widget_card_detail">A larger cover, with Like, Previous, Play and Next</string>
+    <string name="widget_nothing">Nothing playing yet</string>
+    <string name="widget_nothing_detail">Tap to open Aeri</string>
+    <!-- What the widget picker shows in a song's place. -->
+    <string name="widget_sample_title">Song title</string>
+    <string name="widget_sample_artist">Artist</string>
+    <string name="widget_sample_album">Album</string>
+    <!-- The Quick Settings tile, as screen readers say it. -->
+    <string name="tile_playing">Playing</string>
+    <string name="tile_paused">Paused</string>
+</resources>

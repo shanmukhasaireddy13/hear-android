@@ -1,0 +1,84 @@
+name: Advisories
+
+# Tells GitHub which libraries go into the app, so that Dependabot alerts can warn when one of
+# them gets a security advisory, also long after the last change here. The repository has no
+# lockfile, so without this GitHub doesn't know the versions Gradle picks.
+#
+# Needs the dependency graph and Dependabot alerts turned on in the repository's settings.
+#
+# It takes a token that can write to the repository, so it never runs for a pull request.
+on:
+  push:
+    branches: [main]
+    paths: [gradle/libs.versions.toml, "**/*.gradle.kts", gradle/wrapper/**, .github/workflows/advisories.yml]
+  workflow_dispatch:
+
+# Two jobs, because submitting the list takes a token that can write to the repository. Gradle
+# runs build files and plugins, which could read such a token, so the job that runs Gradle can
+# only read and saves the list as an artifact. The other job submits it and runs no Gradle.
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+# Only the newest list matters.
+concurrency:
+  group: advisories-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    name: List the app's dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The NDK the build files name, in case the runner image has dropped it.
+      - name: Set up the Android SDK
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          [ -n "$ndk" ] || { echo "::error::No ndkVersion in app/build.gradle.kts"; exit 1; }
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          if [ ! -d "$ANDROID_HOME/ndk/$ndk" ]; then
+            "$sdkmanager" "ndk;$ndk" > /dev/null
+          fi
+
+      # Only what the app runs with: build tools and test libraries would only add noise. The
+      # two filters are patterns that have to match the whole project path and configuration name.
+      # The cache is only read, so that what this job downloads never takes the place of the
+      # cache the tests use.
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+          cache-read-only: true
+          dependency-graph: generate-and-upload
+          # The next job takes it right away.
+          artifact-retention-days: 1
+          dependency-graph-include-projects: ":app"
+          dependency-graph-include-configurations: "releaseRuntimeClasspath"
+
+  submit:
+    name: Submit the list
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Takes the list from this run's artifact and sends it to GitHub. No checkout and no
+      # Gradle build, so there is nothing to cache.
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+          dependency-graph: download-and-submit

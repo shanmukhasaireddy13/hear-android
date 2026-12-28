@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Playback > Notification buttons. -->
+    <string name="grp_notification">Notification</string>
+    <string name="notification_buttons">Notification buttons</string>
+    <string name="notification_buttons_none">Play and skip only</string>
+    <string name="notification_buttons_note">Drag to put them in order. Newer Android versions show the first two.</string>
+    <!-- Read aloud, with the button's name: "Like, 1 of 5". -->
+    <string name="notification_button_place">%1$s, %2$d of %3$d</string>
+    <string name="notification_button_up">Move up</string>
+    <string name="notification_button_down">Move down</string>
+    <string name="notification_radio">Radio</string>
+</resources>

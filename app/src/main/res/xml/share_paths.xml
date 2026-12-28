@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app can hand to another app through the share sheet: only what it puts in this one folder of its cache. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>
