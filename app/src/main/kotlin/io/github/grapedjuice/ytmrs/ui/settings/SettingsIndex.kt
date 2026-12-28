@@ -194,6 +194,4 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.About, R.string.version, "app number build"),
     SettingEntry(SettingsPage.About, R.string.license, "gpl open source legal"),
     SettingEntry(SettingsPage.Licenses, R.string.licenses, "third party notices credits copyright gpl apache mit"),
-    SettingEntry(SettingsPage.About, R.string.source_code, "github repository open source"),
-    SettingEntry(SettingsPage.About, R.string.steps_again, "tutorial hints tour help guide learn gestures start show again introduction"),
 )

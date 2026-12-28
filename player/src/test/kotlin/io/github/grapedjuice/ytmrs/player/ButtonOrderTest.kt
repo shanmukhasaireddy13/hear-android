@@ -10,22 +10,23 @@ import kotlin.test.assertEquals
 
 class ButtonOrderTest {
     @Test
-    fun startsWithLikeAndEveryButtonOn() {
-        assertEquals(listOf(Like, Shuffle, Repeat, Radio, Close), ButtonOrder().shown)
+    fun startsWithLikeAndShuffleOffByDefault() {
+        assertEquals(listOf(Like, Repeat, Radio, Close), ButtonOrder().shown)
+        assertEquals(setOf(Shuffle), ButtonOrder().off)
         assertEquals(ButtonOrder(), ButtonOrder.read(null))
     }
 
     @Test
     fun savedAndReadBackTheSame() {
         val order = ButtonOrder().move(4, 0).with(Repeat, false).with(Radio, false)
-        assertEquals("Close,Like,Shuffle,-Repeat,-Radio", order.save())
+        assertEquals("Close,Like,-Shuffle,-Repeat,-Radio", order.save())
         assertEquals(order, ButtonOrder.read(order.save()))
-        assertEquals(listOf(Close, Like, Shuffle), order.shown)
+        assertEquals(listOf(Close, Like), order.shown)
     }
 
     @Test
     fun aButtonTurnedOnAgainComesBackInItsPlace() {
-        val order = ButtonOrder().with(Shuffle, false).with(Shuffle, true)
+        val order = ButtonOrder().with(Repeat, false).with(Repeat, true)
         assertEquals(ButtonOrder(), order)
     }
 
@@ -41,7 +42,7 @@ class ButtonOrderTest {
     fun readsWhatAnotherVersionSaved() {
         // An unknown name goes, one named twice counts once, and buttons not named come last.
         assertEquals(listOf(Radio, Like, Shuffle, Repeat, Close), ButtonOrder.read("Radio,Karaoke,Like,Radio").all)
-        assertEquals(ButtonOrder(), ButtonOrder.read(""))
+        assertEquals(ButtonOrder(off = emptySet()), ButtonOrder.read(""))
         assertEquals(emptyList(), ButtonOrder.read("-Like,-Shuffle,-Repeat,-Radio,-Close").shown)
     }
 }

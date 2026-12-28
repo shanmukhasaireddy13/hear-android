@@ -15,13 +15,21 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
-        // Phones (the release app ships arm64-v8a only) and x86_64 emulators. Elsewhere the
-        // library is missing and signed-in songs that need the solver don't play.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Phones (the release app ships arm64-v8a only) and x86_64 emulators (debug only).
+        // Elsewhere the library is missing and signed-in songs that need the solver don't play.
         externalNativeBuild {
             ndkBuild {
                 arguments += "-j${Runtime.getRuntime().availableProcessors()}"
             }
+        }
+    }
+
+    buildTypes {
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+        release {
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
