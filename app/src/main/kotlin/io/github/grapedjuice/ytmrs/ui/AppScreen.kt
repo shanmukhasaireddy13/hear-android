@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.activity.BackEventCompat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
@@ -341,18 +342,34 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             GlassBehind(glass) { Behind(ui, theme, state.playWhenReady) }
             // While Now Playing covers them, the pages and the dock are hidden from screen readers too.
             val covered = Modifier.then(if (ui.nowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier)
+            val isOnline by model.services.online.collectAsState()
+            var stripOccupyingTop by remember { mutableStateOf(!isOnline) }
             CompositionLocalProvider(LocalDockHeight provides dockHeight) {
-                Box(covered.nestedScroll(hideScroll).glassSource(glass?.pages)) {
-                    // At a tab's first page: Back clears a search, then goes to Home.
-                    val rootBack: () -> Unit = {
-                        if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
-                    }
-                    PageHost(nav, ui, rootBack) { e ->
-                        CompositionLocalProvider(LocalStepsPage provides e.key) {
-                            GlassPage {
-                                Box(Modifier.fillMaxSize()) {
-                                    PageContent(e, model, player, state, homeList, searchList, libraryList)
-                                    if (!e.route.fadesItself) DockFade()
+                Column(Modifier.fillMaxSize().then(covered)) {
+                    OfflinePullBanner(
+                        offline = !isOnline,
+                        isPlaying = state.isPlaying,
+                        onOccupyingTopChanged = { stripOccupyingTop = it },
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(if (stripOccupyingTop) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                            .nestedScroll(hideScroll)
+                            .glassSource(glass?.pages)
+                    ) {
+                        // At a tab's first page: Back clears a search, then goes to Home.
+                        val rootBack: () -> Unit = {
+                            if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
+                        }
+                        PageHost(nav, ui, rootBack) { e ->
+                            CompositionLocalProvider(LocalStepsPage provides e.key) {
+                                GlassPage {
+                                    Box(Modifier.fillMaxSize()) {
+                                        PageContent(e, model, player, state, homeList, searchList, libraryList)
+                                        if (!e.route.fadesItself) DockFade()
+                                    }
                                 }
                             }
                         }
@@ -434,7 +451,7 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = wordsAlpha(ui.np.value) }) {
                 FlyLayer(ui, geo.miniCover.translate(geo.bar.left, geo.bar.top))
             }
-            FirstStepsLayer(model.firstSteps, ui, state, queue, dockHeight)
+            // First 5 steps onboarding disabled for Hear.
         }
         GlassOver(glass?.all) {
             Sheets(ui, state, queue)

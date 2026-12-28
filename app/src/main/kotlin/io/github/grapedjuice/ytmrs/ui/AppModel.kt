@@ -263,8 +263,8 @@ class AppModel private constructor(context: Context) {
     fun loadHome(params: String? = null) = feed.load(params)
 
     /** New picks for the feed that shows, which stays until they are here, and the charts again. False when there is no feed to refresh. */
-    fun refreshHome(): Boolean {
-        val started = feed.refresh()
+    fun refreshHome(showIndicator: Boolean = true): Boolean {
+        val started = feed.refresh(showIndicator)
         if (started && topSongs.top.value.songs.isNotEmpty()) scope.launch { topSongs.load(again = true) }
         return started
     }

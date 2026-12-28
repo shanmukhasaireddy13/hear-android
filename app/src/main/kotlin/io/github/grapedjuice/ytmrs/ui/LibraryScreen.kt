@@ -331,7 +331,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                if (!online) OfflineNotice()
+                // Offline animation banner is displayed at the top of AppScreen.
                 FindBox(find, R.string.find_in_library, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth())
             }
         }

@@ -91,10 +91,22 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
         }
     }
 
-    // Offline, lists show which songs still play: the ones kept from being played are looked up by then.
+    // Offline: keep user on their current screen (pull-down video banner shows at top).
+    // Back online: briefly confirm and refresh Home feed without interrupting playback.
     LaunchedEffect(Unit) {
-        model.services.online.first { !it }
-        model.services.songCache.open()
+        var wasOffline = false
+        model.services.online.collect { isOnline ->
+            if (!isOnline) {
+                if (!wasOffline) {
+                    wasOffline = true
+                    model.services.songCache.open()
+                }
+            } else if (wasOffline) {
+                wasOffline = false
+                // Silent refresh so HearPullMark does not appear under the reconnect video.
+                model.refreshHome(showIndicator = false)
+            }
+        }
     }
 
     // What the account has to say (signed out by Google, a sign-in that did not take).

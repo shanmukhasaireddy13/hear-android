@@ -88,11 +88,11 @@ internal class HomePaging(
      * there, then all of it changes at once; if that can't be, it stays for good. One that never
      * came is loaded instead. False when nothing is being refreshed.
      */
-    fun refresh(): Boolean {
+    fun refresh(showIndicator: Boolean = true): Boolean {
         if (_page.value is Load.Failed) load(params)
         if (_page.value !is Load.Ready) return false
-        if (_refreshing.value) return true
-        _refreshing.value = true
+        if (refreshJob?.isActive == true) return true
+        if (showIndicator) _refreshing.value = true
         refreshJob = scope.launch {
             try {
                 var now = first(params)
@@ -118,7 +118,7 @@ internal class HomePaging(
             } catch (e: Exception) {
                 failed(message(e))
             }
-            _refreshing.value = false
+            if (showIndicator) _refreshing.value = false
         }
         return true
     }
