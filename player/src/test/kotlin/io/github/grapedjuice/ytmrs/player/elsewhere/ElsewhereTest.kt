@@ -24,7 +24,11 @@ class ElsewhereTest {
         )) assertEquals(url, ElsewhereLink.SpotifyTrack(spotify), ElsewhereLinks.parse(url))
         assertEquals(ElsewhereLink.SpotifyAlbum("6eUW0wxWtzkFdaEFsTJto6"), ElsewhereLinks.parse("https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6?si=abc"))
         assertEquals(ElsewhereLink.SpotifyPlaylist("37i9dQZF1DXcBWIGoYBM5M"), ElsewhereLinks.parse("https://open.spotify.com/intl-fr/playlist/37i9dQZF1DXcBWIGoYBM5M"))
+        assertEquals(ElsewhereLink.SpotifyPlaylist("37i9dQZF1DXcBWIGoYBM5M"), ElsewhereLinks.parse("https://open.spotify.com/user/ann/playlist/37i9dQZF1DXcBWIGoYBM5M"))
+        assertEquals(ElsewhereLink.SpotifyPlaylist("37i9dQZF1DXcBWIGoYBM5M"), ElsewhereLinks.parse("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"))
+        assertEquals(ElsewhereLink.SpotifyPlaylist("37i9dQZF1DXcBWIGoYBM5M"), ElsewhereLinks.parse("spotify:user:ann:playlist:37i9dQZF1DXcBWIGoYBM5M"))
         assertEquals(ElsewhereLink.Short("https://spotify.link/ZcVGq9dB2Mb"), ElsewhereLinks.parse("https://spotify.link/ZcVGq9dB2Mb"))
+        assertEquals(ElsewhereLink.Short("https://spotify.app.link/aB_12-3"), ElsewhereLinks.parse("https://spotify.app.link/aB_12-3"))
     }
 
     @Test

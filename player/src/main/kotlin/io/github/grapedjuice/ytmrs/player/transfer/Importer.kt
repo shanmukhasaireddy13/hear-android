@@ -159,10 +159,12 @@ class Importer(
     fun readLink(link: String) = read { spotify(link) }
 
     /** The same for a link from outside the import page: not when an import is there to go on with. */
-    fun offerLink(link: String) {
+    fun offerLink(link: String, onBusy: () -> Unit = {}) {
         load()
         // After what that finds: one thing at a time here.
-        scope.launch { if (!underWay() && picking == null && job?.isActive != true) readLink(link) }
+        scope.launch {
+            if (!underWay() && picking == null && job?.isActive != true) readLink(link) else onBusy()
+        }
     }
 
     private fun read(what: suspend () -> ReadLists) {

@@ -71,7 +71,9 @@ private suspend fun Ui.openElsewhere(link: ElsewhereLink) {
         is ElsewhereFound.Playlist -> {
             go(Route.Import)
             app.services.accountLoaded.await()
-            app.importer.offerLink(found.link)
+            app.importer.offerLink(found.link) {
+                scope.launch { toast(string(R.string.import_busy)) }
+            }
         }
         ElsewhereFound.Nothing -> toast(string(R.string.elsewhere_nothing))
     }
