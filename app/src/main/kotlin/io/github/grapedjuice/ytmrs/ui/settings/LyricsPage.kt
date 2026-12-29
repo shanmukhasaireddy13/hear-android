@@ -28,7 +28,7 @@ import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.LyricsAlign
-import io.github.grapedjuice.ytmrs.ui.LyricsMotion
+import io.github.grapedjuice.ytmrs.ui.LyricsLook
 import io.github.grapedjuice.ytmrs.ui.LyricsOptions
 import io.github.grapedjuice.ytmrs.ui.LyricsTiming
 import io.github.grapedjuice.ytmrs.ui.Route
@@ -91,7 +91,7 @@ private fun LyricsPage(model: AppModel) {
             Opt(stringResource(R.string.lyrics_spacing), null) { Segmented(lyricsSpacings(), o.spacing) { v -> set { it.copy(spacing = v) } } }
             Divider()
             Opt(stringResource(R.string.lyrics_motion), stringResource(R.string.lyrics_motion_detail)) {
-                Segmented(lyricsMotions(), o.motion.ordinal) { v -> set { it.copy(motion = LyricsMotion.entries[v]) } }
+                Segmented(lyricsMotions(), LyricsLook.MOTIONS.indexOf(LyricsLook.offered(o.motion))) { v -> set { it.copy(motion = LyricsLook.MOTIONS[v]) } }
             }
             Divider()
             Toggle(stringResource(R.string.lyrics_dim_far), stringResource(R.string.lyrics_dim_far_detail), o.dimFar) { v -> set { it.copy(dimFar = v) } }

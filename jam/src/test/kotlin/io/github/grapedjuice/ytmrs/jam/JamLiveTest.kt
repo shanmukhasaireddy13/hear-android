@@ -25,7 +25,7 @@ class JamLiveTest {
 
     private class Member(scope: CoroutineScope, code: String, create: Boolean, name: String) {
         val events = LinkedBlockingQueue<JamEvent>()
-        val conn = JamConnection(defaultHttpClient(), code, create, name, scope, log = { println("$name: $it") }) { events.put(it) }
+        val conn = JamConnection(defaultHttpClient(), code, create, name, scope, now = { System.nanoTime() / 1_000_000 }, log = { println("$name: $it") }) { events.put(it) }
 
         inline fun <reified T : JamEvent> await(ms: Long = 15_000, test: (T) -> Boolean = { true }): T {
             val until = System.currentTimeMillis() + ms

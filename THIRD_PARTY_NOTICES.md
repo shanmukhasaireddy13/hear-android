@@ -17,6 +17,7 @@ It contains code from these projects, changed for Aeri in December 2026:
 It uses these libraries, fonts, icons and data:
 
 - [Google Sans Flex](https://github.com/googlefonts/googlesans-flex): [SIL OFL 1.1](licenses/OFL-1.1.txt), Copyright 2015 The Google Sans Flex Authors
+- [Inter](https://github.com/rsms/inter): [SIL OFL 1.1](licenses/OFL-1.1.txt), Copyright (c) 2016 The Inter Project Authors
 - [Lucide](https://github.com/lucide-icons/lucide) icons: [ISC, with Feather parts under MIT](#lucide-isc-and-mit), Copyright (c) 2026 Lucide Icons and Contributors; Copyright (c) 2013-present Cole Bemis
 - [QuickJS-ng](https://github.com/quickjs-ng/quickjs): [MIT](solver/src/main/cpp/quickjs/LICENSE), its Unicode tables are under the Unicode License V3, printed in `libunicode-table.h`; Fabrice Bellard, Charlie Gordon, Ben Noordhuis, Saúl Ibarra Corretgé and Unicode, Inc.
 - [EJS](https://github.com/yt-dlp/ejs): [Unlicense](https://unlicense.org), with [meriyah](https://github.com/meriyah/meriyah) ([ISC](#meriyah-isc), Copyright (c) 2019 and later, KFlash and others) and [astring](https://github.com/davidbonnet/astring) ([MIT](#astring-mit), Copyright (c) 2015, David Bonnet)

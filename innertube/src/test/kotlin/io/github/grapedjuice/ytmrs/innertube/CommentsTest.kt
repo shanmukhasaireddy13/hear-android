@@ -429,9 +429,14 @@ class CommentsTest {
         fun after(next: Session?): String? {
             lateinit var api: InnerTube
             val http = FakeHttp {
+                // The Premium check also asks YouTube Music's account menu, and drops that once the
+                // logo says yes: it can get here at any time, even during the next step. It is
+                // answered with nothing and changes nothing.
+                if (it.url.encodedPath == "/youtubei/v1/account/account_menu") throw SocketTimeoutException()
                 // Someone signs in before the answer is there.
                 if (next != null) api.account = next
-                200 to "{}"
+                // The Premium logo, so that the logo's request decides the Premium check.
+                200 to """{"topbar":{"desktopTopbarRenderer":{"logo":{"topbarLogoRenderer":{"iconImage":{"iconType":"YOUTUBE_PREMIUM_LOGO"}}}}}}"""
             }
             http.setCookie = "SIDCC=fresh; Domain=.youtube.com; Path=/"
             api = InnerTube(http.client).also { it.account = session("u") }

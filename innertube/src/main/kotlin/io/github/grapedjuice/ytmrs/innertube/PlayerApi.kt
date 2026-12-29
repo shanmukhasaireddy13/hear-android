@@ -109,6 +109,12 @@ class Refused(val status: String, val reason: String) : IOException("$status: $r
     val botCheck: Boolean get() = wantsSignIn && reason.contains("not a bot", ignoreCase = true)
 }
 
+/**
+ * The player answered, but no stream could be made of the answer: there is no format to take,
+ * or the player script didn't solve its URL. Asking again a moment later gets the same.
+ */
+class NoStream(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /** A progressive audio file. */
 data class AudioStream(
     val url: String,
@@ -151,7 +157,9 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
             .apply { for ((k, v) in requestHeaders(client, visitorData, session, clock() / 1000)) header(k, v) }
             .post(InnerTube.json.encodeToString(JsonObject.serializer(), body).toRequestBody("application/json".toMediaType()))
             .build()
-        val resp = http.newCall(req).await(8_000).use { r ->
+        // The web player's answer is the one a song waits on for 256 kbps: it gets a little longer.
+        val timeout = if (client == PlayerClient.WEB_REMIX) 10_000L else 8_000L
+        val resp = http.newCall(req).await(timeout).use { r ->
             val text = r.body.wholeText()
             if (!r.isSuccessful) throw ApiError(r.code, "")
             InnerTube.json.parseToJsonElement(text).jsonObject
@@ -166,7 +174,7 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
     /** The audio file to play as [client] (as the account when [session] is given). */
     suspend fun audioStream(videoId: String, client: PlayerClient, want: Want, visitorData: String, session: Session? = null): AudioStream {
         val resp = player(videoId, client, visitorData, session)
-        return pickAudio(resp, want, client.ua) ?: throw IOException("no audio stream in ${client.name} player response")
+        return pickAudio(resp, want, client.ua) ?: throw NoStream("no audio stream in ${client.name} player response")
     }
 
     /**
@@ -177,9 +185,16 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
     suspend fun solvedStream(videoId: String, client: PlayerClient, want: Want, visitorData: String, session: Session?, scripts: PlayerScript): AudioStream {
         val script = scripts.current()
         val resp = player(videoId, client, visitorData, session, script.sts)
-        val (format, url) = pickFormat(resp, want) { StreamUrl.of(it) } ?: throw IOException("no audio stream in ${client.name} player response")
-        val solved = scripts.solve(script, url.n, url.s)
-        return audioStream(resp, format, url.finish(solved), client.ua)
+        val (format, url) = pickFormat(resp, want) { StreamUrl.of(it) } ?: throw NoStream("no audio stream in ${client.name} player response")
+        val solved = try {
+            url.finish(scripts.solve(script, url.n, url.s))
+        } catch (e: NotPrepared) {
+            // A newer player took over meanwhile: asked again, it works.
+            throw e
+        } catch (e: IOException) {
+            throw NoStream(e.message ?: "the stream URL wasn't solved", e)
+        }
+        return audioStream(resp, format, solved, client.ua)
     }
 
     /** The AAC HLS rendition (itag 234) of the visionOS answer. */

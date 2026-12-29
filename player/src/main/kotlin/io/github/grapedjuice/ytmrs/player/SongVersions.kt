@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /**
  * The songs music videos play as: the album recording, when YouTube Music has one. Each is looked
@@ -34,8 +35,20 @@ class SongVersions(private val find: suspend (video: Track, clean: Boolean) -> T
      */
     suspend fun of(video: Track, clean: Boolean, waitMs: Long = WAIT_MS): Track? {
         if (!video.musicVideo) return null
+        return withTimeoutOrNull(waitMs) { lookUp(video, clean).await() }?.song
+    }
+
+    /** As [of], but a lookup that failed or isn't done within [waitMs] throws: null is only "it has none". */
+    suspend fun surely(video: Track, clean: Boolean, waitMs: Long = SURE_WAIT_MS): Track? {
+        if (!video.musicVideo) return null
+        val found = withTimeoutOrNull(waitMs) { lookUp(video, clean).await() }
+        if (found == null || found.failed) throw IOException("the song of ${video.id} could not be looked up")
+        return found.song
+    }
+
+    private fun lookUp(video: Track, clean: Boolean): CompletableDeferred<Found> {
         val key = "${video.id} $clean"
-        val answer = synchronized(known) {
+        return synchronized(known) {
             known[key] ?: CompletableDeferred<Found>().also { d ->
                 known[key] = d
                 scope.launch {
@@ -51,11 +64,13 @@ class SongVersions(private val find: suspend (video: Track, clean: Boolean) -> T
                 }
             }
         }
-        return withTimeoutOrNull(waitMs) { answer.await() }?.song
     }
 
     private companion object {
         const val KEPT = 500
         const val WAIT_MS = 4_000L
+
+        /** Nothing waits to be heard behind a download, as on the desktop. */
+        const val SURE_WAIT_MS = 20_000L
     }
 }

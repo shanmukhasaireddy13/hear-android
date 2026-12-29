@@ -21,8 +21,10 @@ internal class Sound(private val services: YtmServices, private val main: Handle
         this.player = player
         player.addListener(this)
         services.outputs.follow()
+        // Not in a jam, like the speed below: skipping ahead would leave the others behind.
         scope.launch {
-            services.playbackPrefs.skipSilence.collect { on -> main.post { player.skipSilenceEnabled = on } }
+            combine(services.playbackPrefs.skipSilence, services.jam.state) { on, jam -> Tempo.skipSilence(on, jam.active) }
+                .collect { on -> main.post { player.skipSilenceEnabled = on } }
         }
         // Down is the player's volume; up is the sound chain's, where the limiter is behind it.
         val chain = services.soundPrefs.params

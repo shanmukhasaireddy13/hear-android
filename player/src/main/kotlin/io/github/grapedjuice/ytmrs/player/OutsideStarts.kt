@@ -33,7 +33,8 @@ internal interface PlaysInstead {
  * reached and the app shows the phone again. Never on the phone with the computer shown. Next and
  * Previous go the same way.
  *
- * Main thread, as is [scope]. [changed] is told when [holds] is another.
+ * Main thread, as is [scope]. [changed] is told of each start on the computer, and when [holds]
+ * ends.
  */
 internal class OutsideStarts(
     private val there: PlaysInstead,
@@ -116,7 +117,7 @@ internal class OutsideStarts(
 
     private fun hold() {
         holding?.cancel()
-        holds = true
+        if (holds) changed() else holds = true
         holding = scope.launch {
             delay(holdMs)
             holds = false

@@ -15,6 +15,7 @@ import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
@@ -31,7 +32,10 @@ import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.scheduler.Requirements
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
+import io.github.grapedjuice.ytmrs.innertube.Resolved
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.Want
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +70,19 @@ class Offline internal constructor(private val context: Context, private val ser
     val cache: SimpleCache by lazy { SimpleCache(File(dir, "cache"), NoOpCacheEvictor(), db) }
 
     val index = DownloadIndex { File(dir, "downloads.json") }
+
+    /** The albums, playlists and shows that were downloaded. */
+    val lists = DownloadedLists { File(dir, "lists.json") }
+
+    /** The account's liked songs, as last read. */
+    val likedIds = LikedIds { File(dir, "liked.json") }
+
+    /** Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). */
+    fun seenLists(seen: List<DownloadedList>) {
+        if (seen.isNotEmpty()) index.whenLoaded { lists.seen(seen, it) }
+    }
+
+    private fun pruneLists() = index.whenLoaded { lists.prune { index.entries.value.mapTo(HashSet()) { it.id } } }
 
     private val main = Handler(Looper.getMainLooper())
     private val _states = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
@@ -105,7 +122,7 @@ class Offline internal constructor(private val context: Context, private val ser
         @MainThread get() = managerMade ?: makeManager().also { managerMade = it }
 
     private fun makeManager(): DownloadManager {
-        val m = DownloadManager(context, DefaultDownloadIndex(db), DownloaderFactory { request -> ResolvingDownloader(request, this, services) })
+        val m = DownloadManager(context, DefaultDownloadIndex(db), DownloaderFactory { request -> FailsAlone(ResolvingDownloader(request, this, services)) })
         m.maxParallelDownloads = AT_ONCE
         m.minRetryCount = 3
         m.requirements = requirements(services.playbackPrefs.wifiOnly.value)
@@ -151,6 +168,7 @@ class Offline internal constructor(private val context: Context, private val ser
                 if (_states.value[id]?.status == DownloadStatus.Queued) return
                 _states.value = _states.value - id
                 index.remove(id)
+                pruneLists()
                 showWaiting()
             }
         })
@@ -237,6 +255,7 @@ class Offline internal constructor(private val context: Context, private val ser
             index.remove(id)
             DownloadService.sendRemoveDownload(context, DownloadsService::class.java, id, false)
         }
+        pruneLists()
         showWaiting()
     }
 
@@ -254,6 +273,7 @@ class Offline internal constructor(private val context: Context, private val ser
         _states.value = emptyMap()
         showWaiting()
         index.clear()
+        lists.clear()
         DownloadService.sendRemoveAllDownloads(context, DownloadsService::class.java, false)
     }
 
@@ -279,14 +299,17 @@ class Offline internal constructor(private val context: Context, private val ser
 
     /**
      * The song's complete file, to play with no network: its entry, when the whole file is in
-     * the cache. Null for a song not downloaded (or not finished). Any thread.
+     * the cache. Null for a song not downloaded (or not finished). A music video kept as its song
+     * is that song's download too ([DownloadIndex.playing]), and left out where the song is not
+     * to play ([keptSongPlays]). Any thread.
      */
-    fun playable(id: String): Downloaded? {
-        val entry = index[id] ?: return null
+    fun playable(id: String): Downloaded? = index.playing(id, ::whole)
+
+    private fun whole(entry: Downloaded): Boolean {
+        if (!keptSongPlays(entry.song, services.jam.active, services.playbackPrefs.hideExplicit.value)) return false
         val c = cache
-        val length = ContentMetadata.getContentLength(c.getContentMetadata(id))
-        if (length <= 0 || !c.isCached(id, 0, length)) return null
-        return entry
+        val length = ContentMetadata.getContentLength(c.getContentMetadata(entry.id))
+        return length > 0 && c.isCached(entry.id, 0, length)
     }
 
     /** Bytes the downloads take. Off the main thread. */
@@ -341,10 +364,29 @@ class Offline internal constructor(private val context: Context, private val ser
 }
 
 /**
+ * Downloads a song through [song] so that one that breaks fails alone: Media3 catches exceptions
+ * only, and an [Error] (out of memory, a stack too deep) would end the app, and again at every
+ * start, with the song still unfinished.
+ */
+@OptIn(UnstableApi::class)
+internal class FailsAlone(private val song: Downloader) : Downloader by song {
+    override fun download(progressListener: Downloader.ProgressListener?) {
+        try {
+            song.download(progressListener)
+        } catch (e: Error) {
+            // Not an IOException, so the manager fails it now instead of retrying. The message names
+            // what broke: our own log line has only that.
+            throw IllegalStateException("the download broke: $e", e)
+        }
+    }
+}
+
+/**
  * Downloads one song: resolves its file (never HLS), then reads it in ranged pieces through
  * [ChunkedDataSource], the reader playback uses (403s refresh the URL), into the downloads
  * cache under the video id. A download that resumes gets a fresh URL: the file must be the
- * same size, or what was kept is thrown away and it starts over.
+ * same size and itag, or what was kept is thrown away and it starts over. A music video with a song
+ * version keeps that song's audio, under the video's own id ([downloadSong]).
  */
 @OptIn(UnstableApi::class)
 internal class ResolvingDownloader(
@@ -355,59 +397,104 @@ internal class ResolvingDownloader(
     @Volatile private var writer: CacheWriter? = null
     @Volatile private var cancelled = false
 
+    /** Times High was asked for again ([holdsBack]): the manager's retries are of this same downloader. */
+    private var askedAgain = 0
+
     override fun download(progressListener: Downloader.ProgressListener?) {
         val id = request.id
         val (format, quality) = Offline.parseRequestData(String(request.data))
-        if (external(id, quality, progressListener)) return
+        // The list may still be being read, after a restart.
+        runBlocking { offline.index.loaded() }
+        val listed = offline.index[id]?.track
+        val song = listed?.let { runBlocking { songFor(it) } }
+        // What the audio is asked for by; it is still kept under [id].
+        val track = song ?: listed
+        val audioId = song?.id ?: id
+        if (external(id, track, song, quality, progressListener)) return
         val asked = QualityRules.download(quality, format)
         // The account's own upload is asked for as the account.
-        val uploaded = offline.index[id]?.track?.uploaded == true
-        val resolved = try {
-            runBlocking { services.resolver.resolveFile(id, asked, uploaded) }
-        } catch (e: NeedsAccount) {
-            // Signed out, asking again won't help: not an IOException, so the manager fails it
-            // now instead of retrying.
-            throw IllegalStateException("$id needs the account", e)
-        } catch (e: IOException) {
-            throw e
-        } catch (e: InterruptedException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException("could not resolve $id", e)
+        val uploaded = track?.uploaded == true
+        var resolved = resolve(audioId, asked, uploaded)
+        // Before the cache is touched: what is there of a High file stays for the next answer.
+        while (holdsBack(asked, resolved.provisional, askedAgain)) {
+            askedAgain++
+            // On the manager's thread for this download, which it interrupts when it cancels: that ends the wait.
+            runBlocking { delay(HIGH_WAIT_MS) }
+            resolved = resolve(audioId, asked, uploaded)
         }
         val s = resolved.stream
         val cache = offline.cache
-        // What was kept of another provider's file is no part of this one.
-        if (cache.getContentMetadata(id).get(FROM, null as String?) != null) startOver(cache, id, null)
-        val known = ContentMetadata.getContentLength(cache.getContentMetadata(id))
-        if (known != C.LENGTH_UNSET.toLong() && known != s.size) cache.removeResource(id)
-        val stream = FileStream(id, resolved.source, s.url, s.size, s.userAgent) {
-            runBlocking { services.resolver.refresh(id, resolved.source, s.size, resolved.want).url }
+        // What was kept of another file (a provider's, or the video's own for its song's) is no part of this one.
+        val from = songMark(song)
+        val kept = cache.getContentMetadata(id)
+        if (otherFile(kept.get(FROM, null as String?), from, ContentMetadata.getContentLength(kept), s.size, kept.get(ITAG, -1L), s.itag)) {
+            startOver(cache, id, from)
         }
-        keep(id, ChunkedDataSource(services.http, stream), progressListener)
+        cache.applyContentMetadataMutations(id, ContentMetadataMutations().set(ITAG, s.itag.toLong()))
+        val stream = FileStream(audioId, resolved.source, s.url, s.size, s.userAgent) {
+            runBlocking { services.resolver.refresh(audioId, resolved.source, s.size, resolved.want).url }
+        }
+        try {
+            keep(id, ChunkedDataSource(services.http, stream), progressListener)
+        } catch (e: StreamRefused) {
+            // As playback does: the next try asks another client.
+            services.resolver.noteRefusal(e.videoId, e.source)
+            throw e
+        }
         // A network that cuts files off would leave a short one: it does not count as downloaded.
         if (!cache.isCached(id, 0, s.size)) throw IOException("the file of $id came out short")
-        offline.index.finish(id, s.mimeType.substringBefore(';'), s.size, s.loudnessDb)
+        offline.index.finish(id, s.mimeType.substringBefore(';'), s.size, s.loudnessDb, song = song)
+    }
+
+    private fun resolve(audioId: String, asked: Want, uploaded: Boolean): Resolved.File = try {
+        runBlocking { services.resolver.resolveFile(audioId, asked, uploaded) }
+    } catch (e: NeedsAccount) {
+        // Signed out, asking again won't help: not an IOException, so the manager fails it
+        // now instead of retrying.
+        throw IllegalStateException("${request.id} needs the account", e)
+    } catch (e: IOException) {
+        throw e
+    } catch (e: InterruptedException) {
+        throw e
+    } catch (e: Exception) {
+        throw IOException("could not resolve ${request.id}", e)
+    }
+
+    /** The song [track] is downloaded as ([downloadSong]), once what that goes by is read. */
+    private suspend fun songFor(track: Track): Track? {
+        if (!track.musicVideo) return null
+        // Premium, asked of the account, decides how the song is looked up.
+        services.accountLoaded.await()
+        services.lists.loaded.await()
+        services.playbackPrefs.loaded.await()
+        return downloadSong(track, services.lists.playSongs.on.value, services.playbackPrefs.hideExplicit.value, services.songVersions)
     }
 
     /** Reads all of [source] into the cache as [id]'s file, after what is there of it already. */
     private fun keep(id: String, source: DataSource, progressListener: Downloader.ProgressListener?) {
         val spec = DataSpec.Builder().setUri(ChunkedDataSource.uriFor(id)).setKey(id).build()
-        val w = CacheWriter(CacheDataSource(offline.cache, source), spec, null) { length, cached, _ ->
+        val into = CacheDataSource(offline.cache, source)
+        val w = CacheWriter(into, spec, null) { length, cached, _ ->
             progressListener?.onProgress(length, cached, if (length > 0) cached * 100f / length else C.PERCENTAGE_UNSET.toFloat())
         }
         writer = w
         if (cancelled) throw InterruptedException()
-        w.cache()
+        try {
+            w.cache()
+        } catch (e: Error) {
+            // The writer closes it after exceptions only: left open, the song's place in the cache stays locked.
+            DataSourceUtil.closeQuietly(into)
+            throw e
+        }
     }
 
     /**
      * Downloads the song from an audio provider that has it: another file of it when one fails.
-     * False when it is left to YouTube.
+     * False when it is left to YouTube. [track] is what is asked for, [song] when that is the
+     * song of the music video [id].
      */
-    private fun external(id: String, quality: Quality, progressListener: Downloader.ProgressListener?): Boolean {
-        if (services.audio.none) return false
-        val track = offline.index[id]?.track ?: return false
+    private fun external(id: String, track: Track?, song: Track?, quality: Quality, progressListener: Downloader.ProgressListener?): Boolean {
+        if (services.audio.none || track == null) return false
         val cache = offline.cache
         while (true) {
             val audio = runBlocking { services.audio.download(AudioRequest(track, AudioRequest.Purpose.Download, quality)) } ?: return false
@@ -418,7 +505,7 @@ internal class ResolvingDownloader(
                 keep(id, ExternalDataSource(services.http, ExternalStream(track, audio, services.audio[audio.provider])), progressListener)
                 val size = ContentMetadata.getContentLength(cache.getContentMetadata(id))
                 if (size <= 0 || !cache.isCached(id, 0, size)) throw ExternalFailed(track, audio, IOException("the file came out short"))
-                offline.index.finish(id, "audio/${audio.container ?: audio.codec ?: "*"}", size, audio.loudnessDb, audio.provider)
+                offline.index.finish(id, "audio/${audio.container ?: audio.codec ?: "*"}", size, audio.loudnessDb, audio.provider, song)
                 services.audio[audio.provider]?.saved(track, audio)
                 return true
             } catch (e: ExternalFailed) {
@@ -428,10 +515,10 @@ internal class ResolvingDownloader(
         }
     }
 
-    /** Empties [id]'s place in the cache, for a file [from] a provider, or YouTube's (null). */
+    /** Empties [id]'s place in the cache, for a file [from] a provider or of its song ([songMark]), or YouTube's own (null). */
     private fun startOver(cache: SimpleCache, id: String, from: String?) {
         cache.removeResource(id)
-        val marks = ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH)
+        val marks = ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH).remove(ITAG)
         cache.applyContentMetadataMutations(id, if (from == null) marks.remove(FROM) else marks.set(FROM, from))
     }
 
@@ -445,7 +532,10 @@ internal class ResolvingDownloader(
     }
 
     private companion object {
-        /** Which provider's file the bytes kept under an id are of; not there for YouTube's. */
+        /** Whose file the bytes kept under an id are: a provider's or its song's; not there for YouTube's own. */
         const val FROM = ContentMetadata.KEY_CUSTOM_PREFIX + "from"
+
+        /** The itag of YouTube's file the bytes are of. */
+        const val ITAG = ContentMetadata.KEY_CUSTOM_PREFIX + "itag"
     }
 }

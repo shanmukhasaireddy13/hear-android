@@ -19,12 +19,15 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.font.resolveAsTypeface
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
@@ -37,6 +40,7 @@ import coil3.toBitmap
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrls
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsFont
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -76,25 +80,30 @@ internal object LyricsCard {
         return null
     }
 
-    /** The picture of [lines] from the song called [title], by [artists], in the colors of [look]. */
-    fun draw(context: Context, lines: List<String>, title: String, artists: String, cover: Bitmap?, look: Tokens): Bitmap {
+    /**
+     * The picture of [lines] from the song called [title], by [artists], in the colors of [look], with the blurred
+     * cover [art] behind them where Now Playing has it. The lines have the [weight] picked for the Lyrics screen.
+     */
+    fun draw(context: Context, lines: List<String>, title: String, artists: String, cover: Bitmap?, look: Tokens, art: BlurredCover?, weight: Int): Bitmap {
         val inner = (WIDTH - 2 * MARGIN).toInt()
         val ink = look.npText.toArgb()
         val head = Header(title, artists, cover, ink)
+        // The Lyrics screen's own type, found as it finds it. Letters it doesn't have come from the phone's fonts.
+        val face = createFontFamilyResolver(context).resolveAsTypeface(LyricsFont, FontWeight(weight)).value
 
         // The lines as large as the picture lets them be, each a paragraph of its own.
         val room = MAX_HEIGHT - (MARGIN + head.height + GAP + GAP + MARK + MARGIN)
         var size = LARGEST
-        var body = paragraphs(lines, size, inner, ink)
+        var body = paragraphs(lines, size, face, inner, ink)
         while (tall(body, size) > room && size > SMALLEST) {
             size -= 4f
-            body = paragraphs(lines, size, inner, ink)
+            body = paragraphs(lines, size, face, inner, ink)
         }
         val height = (MARGIN + head.height + GAP + tall(body, size) + GAP + MARK + MARGIN).roundToInt().coerceIn(MIN_HEIGHT, MAX_HEIGHT)
 
         val card = createBitmap(WIDTH, height)
         val canvas = Canvas(card)
-        backdrop(canvas, height.toFloat(), look)
+        backdrop(canvas, height.toFloat(), look, art)
         head.draw(canvas)
 
         // In the middle of what is left between the header and the app's name. Five very long
@@ -112,11 +121,11 @@ internal object LyricsCard {
         return card
     }
 
-    /** Now Playing's backdrop, held still: its gradient, its four lights and its darkening. */
-    private fun backdrop(canvas: Canvas, h: Float, look: Tokens) {
+    /** Now Playing's backdrop, held still: its gradient, its four lights or the blurred cover [art], and its darkening. */
+    private fun backdrop(canvas: Canvas, h: Float, look: Tokens, art: BlurredCover?) {
         val w = WIDTH.toFloat()
         fun fill(shader: Shader) = canvas.drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply { this.shader = shader })
-        fill(LinearGradient(0f, 0f, 0f, h, intArrayOf(look.npTop.toArgb(), look.npMid.toArgb(), look.bg.toArgb()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP))
+        fill(LinearGradient(0f, 0f, 0f, h, intArrayOf(look.npTop.toArgb(), look.npMid.toArgb(), look.npLow.toArgb()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP))
         val k = w / 390f
         fun light(cx: Float, cy: Float, r: Float, color: androidx.compose.ui.graphics.Color) =
             fill(RadialGradient(cx * k, cy * h, r * k, color.toArgb(), color.copy(alpha = 0f).toArgb(), Shader.TileMode.CLAMP))
@@ -124,6 +133,17 @@ internal object LyricsCard {
         light(370f, 0.47f, 280f, look.npLight2)
         light(100f, 0.95f, 280f, look.npLight3)
         light(230f, 0.6f, 210f, look.npLight1)
+        // Stretched over all of it, as it is there. One made for dark pages is not for light ones, and the other way around.
+        art?.takeIf { it.light == look.light }?.let { canvas.drawBitmap(it.still.asAndroidBitmap(), null, RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)) }
+        if (look.npEdge.alpha > 0f) {
+            // The vignette that goes with the lights, around 50% / 38%.
+            val r = 0.9f * h
+            fill(
+                RadialGradient(w / 2, 0.38f * h, r, intArrayOf(look.npEdge.copy(alpha = 0f).toArgb(), look.npEdge.toArgb()), floatArrayOf(0.4f, 1f), Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(Matrix().apply { setScale(1.3f * w / r, 1f, w / 2, 0.38f * h) })
+                },
+            )
+        }
         fill(LinearGradient(0f, 0f, 0f, h, intArrayOf(look.npShade1.toArgb(), look.npShade2.toArgb(), look.npShade3.toArgb()), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP))
     }
 
@@ -168,11 +188,8 @@ internal object LyricsCard {
 
     private val bold: Typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
 
-    /** The Lyrics screen's own weight, where the phone can be asked for it. */
-    private val extraBold: Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Typeface.create(Typeface.DEFAULT, 800, false) else bold
-
-    private fun paragraphs(lines: List<String>, size: Float, width: Int, ink: Int): List<StaticLayout> =
-        lines.map { layout(it, paint(size, extraBold, ink).apply { letterSpacing = -0.015f }, width, spacing = 1.08f) }
+    private fun paragraphs(lines: List<String>, size: Float, face: Typeface, width: Int, ink: Int): List<StaticLayout> =
+        lines.map { layout(it, paint(size, face, ink), width, spacing = 1.08f) }
 
     /** The lines' height together, with the room between them that tells one from the next where a long one wraps. */
     private fun tall(lines: List<StaticLayout>, size: Float): Float = lines.sumOf { it.height }.toFloat() + between(size) * (lines.size - 1).coerceAtLeast(0)

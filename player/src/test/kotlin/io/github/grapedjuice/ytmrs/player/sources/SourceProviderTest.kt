@@ -75,8 +75,10 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
     /** How long a search takes, in ms. */
     @Volatile var slow = 0L
 
+    private val accepting: Thread
+
     init {
-        Thread {
+        accepting = Thread {
             while (true) {
                 val conn = try {
                     server.accept()
@@ -90,7 +92,10 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
                     }
                 }.apply { isDaemon = true }.start()
             }
-        }.apply { isDaemon = true }.start()
+        }.apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun answer(conn: Socket) {
@@ -124,7 +129,11 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
     fun source(name: String) = UserSource("http://$address/t0ken", name, name.lowercase(), enabled = true, allowDownloads = true)
     fun files() = asked.count { it.startsWith("/file/") }
 
-    override fun close() = server.close()
+    override fun close() {
+        server.close()
+        // The port can still take a connection until the thread in accept() has left.
+        accepting.join()
+    }
 }
 
 class SourceProviderTest {

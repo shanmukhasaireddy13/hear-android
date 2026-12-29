@@ -120,7 +120,7 @@ private suspend fun Ui.listFor(list: String, songId: String): LinkedList? = try 
     when (val l = YtLinks.playlist(list)) {
         is YtLink.Page -> when (val t = l.target) {
             is Target.Playlist -> {
-                val tracks = tracksOf(t.id).orEmpty()
+                val tracks = tracksOf(t.id) {}.orEmpty()
                 val at = tracks.indexOfFirst { it.id == songId }
                 val name = playlistName(t.id)
                 if (at < 0) null else LinkedList(tracks, at, PlaySource(SourceKind.Playlist, name, t.id))

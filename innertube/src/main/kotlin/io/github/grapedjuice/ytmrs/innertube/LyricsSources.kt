@@ -54,6 +54,13 @@ data class LyricsSources(val list: List<Pair<LyricsProvider, Boolean>>) {
                 val to = when {
                     // Before the first that is not timed.
                     p == LyricsProvider.OriginalRetimed -> list.indexOfFirst { it.first.sync == LyricsSync.None }.takeIf { it >= 0 }
+                    // After every other timed one, wherever those are. But whoever moved YouTube Music's plain
+                    // lyrics up wants its lyrics first: then the timed ones go in ahead of them.
+                    p == LyricsProvider.YoutubeSynced -> {
+                        val timed = list.indexOfLast { it.first.sync != LyricsSync.None } + 1
+                        val plain = list.indexOf(LyricsProvider.YoutubePlain to true)
+                        if (plain >= 0) minOf(timed, plain) else timed
+                    }
                     else -> order.take(i).asReversed().map(::at).firstOrNull { it >= 0 }?.plus(1)
                         ?: order.drop(i + 1).map(::at).firstOrNull { it >= 0 }
                 }

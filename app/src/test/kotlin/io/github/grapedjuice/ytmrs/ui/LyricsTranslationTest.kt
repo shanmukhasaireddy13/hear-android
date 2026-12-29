@@ -78,6 +78,12 @@ class LyricsTranslationTest {
     }
 
     @Test
+    fun aRomanizationThatSaysTheSameLeavesTheLineAlone() {
+        val same = LyricLine(0, 1000, "Oh yeah", words = listOf(LyricWord(0, 700, "Oh "), LyricWord(700, 1000, "yeah")), romanization = " oh YEAH ")
+        assertEquals(listOf(same), LyricsTranslation.romanized(Lyrics(listOf(same), LyricsSync.Word, LyricsProvider.BetterRich)).lines)
+    }
+
+    @Test
     fun onlyLinesInOtherScriptsAreRomanizedByMachine() {
         val l = Lyrics(listOf(line("hello"), line("君に"), LyricLine(0, 1, "愛", romanization = "ai"), line("♪"), line("", instrumental = true)), LyricsSync.Line, LyricsProvider.LrclibSynced)
         assertEquals(listOf(1), LyricsTranslation.unromanized(l))

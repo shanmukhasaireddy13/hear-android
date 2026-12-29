@@ -158,7 +158,7 @@ private fun SourceRow(
     onChange: (Boolean) -> Unit,
 ) {
     val name = stringResource(provider.family())
-    val kind = stringResource(provider.sync.label())
+    val kind = stringResource(provider.sync.label(provider))
     val up = stringResource(R.string.lyrics_source_up)
     val down = stringResource(R.string.lyrics_source_down)
     Row(modifier.fillMaxWidth().heightIn(min = 54.dp).background(if (lifted) Ytm.menu else Color.Transparent).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {

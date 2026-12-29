@@ -58,10 +58,13 @@ object LyricsRetime {
         return null
     }
 
-    /** The original to look for: only for a speed edit with no usable timed lyrics of its own. */
+    /**
+     * The original to look for: only for a speed edit with no usable timed lyrics of its own.
+     * YouTube Music's don't count: it can give an edit the original's times.
+     */
     fun lookup(q: LyricsQuery, sources: List<Lyrics>): Pair<String, Edit>? {
         if ((q.duration ?: 0) <= 0 || q.mainArtist.isBlank()) return null
-        if (sources.any { it.sync != LyricsSync.None && it.usable }) return null
+        if (sources.any { it.provider != LyricsProvider.YoutubeSynced && it.sync != LyricsSync.None && it.usable }) return null
         return originalTitle(q.bareSong)
     }
 

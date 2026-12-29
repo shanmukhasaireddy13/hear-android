@@ -192,16 +192,20 @@ internal fun BoxScope.ToolsWash(list: LazyListState, bar: Float, height: () -> I
  * What stands over a list's rows and stays under the page's header ([bar] px) while they scroll by.
  * It is one thing all along, so the keyboard stays up and what is typed stays put: the list only
  * has an empty item of its height ([onHeight], in px) under the key [TOOLS], which it follows.
- * [ToolsWash] goes with it.
+ * [ToolsWash] goes with it. With a [pull] at the list's top it comes down with the rows.
  */
 @Composable
-internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (Int) -> Unit, content: @Composable () -> Unit) {
+internal fun BoxScope.PinnedTools(list: LazyListState, bar: Float, onHeight: (Int) -> Unit, pull: TopPull, content: @Composable () -> Unit) {
     Box(
         Modifier.align(Alignment.TopCenter).fillMaxWidth()
-            .offset { IntOffset(0, list.toolsTop(bar).roundToInt()) }
+            .offset {
+                val top = list.toolsTop(bar)
+                // The rows are drawn lower while pulled; up under the header the tools stay put.
+                IntOffset(0, (if (top > bar) top + pull.at else top).roundToInt())
+            }
             .onSizeChanged { onHeight(it.height) }
             // A drag that starts on it scrolls the page, as one on a row does.
-            .scrollable(list, Orientation.Vertical, reverseDirection = true),
+            .scrollable(list, Orientation.Vertical, overscrollEffect = pull, reverseDirection = true),
     ) { content() }
 }
 

@@ -18,7 +18,8 @@ import java.io.RandomAccessFile
  *
  * A line cut short (the phone went off while it was written) is passed over when reading, and
  * the next one starts on a line of its own, so it costs that one play. Kept to [maxBytes]: past
- * them the oldest quarter goes.
+ * them the plays that started longest ago go, until three quarters of that is left. Older plays
+ * from a computer ([mergeWithin]) only come in while there is room within those three quarters.
  *
  * Two other lines say what is gone, so that a copy on another device does not bring it back:
  * `{"removed_ms":…,"video_id":…}` for a play taken out, and `{"cleared_ms":…}` for everything up
@@ -70,12 +71,46 @@ class ListenLog(private val dir: () -> File, private val maxBytes: Long = MAX_BY
 
     /** Adds plays from elsewhere (a backup, another device), but those here already and those taken out here. How many were new. */
     @Synchronized
-    fun merge(plays: List<Play>): Int {
+    fun merge(plays: List<Play>): Int = add(fresh(plays).map(PlayJson::encode)) ?: 0
+
+    /**
+     * As [merge], for plays from a computer over Aeri Link. One that started within [RECENT_MS]
+     * goes in whatever the size, as one played on this phone does. Of the older ones, only as many
+     * as leave the file, the recent ones counted, within three quarters of [maxBytes], the size a
+     * trim leaves, those that started last first: so a computer's older plays never have a trim
+     * take plays of this phone's own out, though its recent ones can, as this phone's own do.
+     * The rest is not taken. "Last first" is among the [plays] of this call, which are those of
+     * one message. How many went in, or null when they could not be written.
+     */
+    @Synchronized
+    fun mergeWithin(plays: List<Play>): Int? {
+        val lines = fresh(plays).map { it to PlayJson.encode(it) }
+        // One more byte, for the end of a line cut short.
+        var room = keptBytes() - file.length() - 1
+        val recent = now() - RECENT_MS
+        val fit = HashSet<PlayKey>()
+        // The recent ones come first here, so they are counted before any older one.
+        for ((p, v) in lines.sortedByDescending { it.first.startedMs }) {
+            val size = size(TrackJson.write(v))
+            if (p.startedMs < recent && size > room) break
+            room -= size
+            fit += p.key
+        }
+        return add(lines.filter { it.first.key in fit }.map { it.second })
+    }
+
+    /** Those of [plays] that are not here yet and were not taken out here. */
+    private fun fresh(plays: List<Play>): List<Play> {
         val here = read()
         val known = here.plays.mapTo(HashSet()) { it.key }
-        val fresh = plays.filter { it.key !in here.removed && it.startedMs > (here.clearedMs ?: Long.MIN_VALUE) && known.add(it.key) }
-        if (fresh.isEmpty()) return 0
-        return if (append(fresh.map(PlayJson::encode))) fresh.size else 0
+        return plays.filter { it.key !in here.removed && it.startedMs > (here.clearedMs ?: Long.MIN_VALUE) && known.add(it.key) }
+    }
+
+    /** Adds the lines of plays: how many went in, or null when they could not be written. */
+    private fun add(lines: List<JsonElement>): Int? = when {
+        lines.isEmpty() -> 0
+        append(lines) -> lines.size
+        else -> null
     }
 
     /**
@@ -184,52 +219,103 @@ class ListenLog(private val dir: () -> File, private val maxBytes: Long = MAX_BY
 
     private fun append(v: JsonElement): Boolean = append(listOf(v))
 
-    /** Adds the lines in one write, on the disk before it returns. */
-    private fun append(lines: List<JsonElement>): Boolean = try {
-        file.parentFile?.mkdirs()
-        RandomAccessFile(file, "rw").use { f ->
-            val end = f.length()
-            var cut = false
-            if (end > 0) {
-                f.seek(end - 1)
-                cut = f.read() != '\n'.code
+    /** Adds the lines in one write, on the disk before it returns: true once they are in. */
+    private fun append(lines: List<JsonElement>): Boolean {
+        try {
+            file.parentFile?.mkdirs()
+            RandomAccessFile(file, "rw").use { f ->
+                val end = f.length()
+                var cut = false
+                if (end > 0) {
+                    f.seek(end - 1)
+                    cut = f.read() != '\n'.code
+                }
+                f.seek(end)
+                val text = lines.joinToString("", prefix = if (cut) "\n" else "") { TrackJson.write(it) + "\n" }
+                f.write(text.encodeToByteArray())
+                f.fd.sync()
             }
-            f.seek(end)
-            val text = lines.joinToString("", prefix = if (cut) "\n" else "") { TrackJson.write(it) + "\n" }
-            f.write(text.encodeToByteArray())
-            f.fd.sync()
+        } catch (_: IOException) {
+            // A full disk only costs what was not saved.
+            return false
         }
-        trim()
-        true
-    } catch (_: IOException) {
-        // A full disk only costs what was not saved.
-        false
+        try {
+            trim()
+        } catch (_: IOException) {
+            // The lines are in all the same: it is trimmed the next time.
+            temp().delete()
+        }
+        return true
     }
 
-    /** Past [maxBytes], keeps the newest three quarters, from the start of a line. */
+    /**
+     * Past [maxBytes], writes the file anew, three quarters of that at most: the plays that
+     * started last, wherever their lines are, and the lines of those taken out, as they were and
+     * in the order they were in. Those of plays taken out get a quarter of that room at most,
+     * the oldest going first. The line that says everything was cleared (the latest such one) is
+     * written again in front: without it, a copy on another device could bring back what was
+     * cleared here.
+     */
     private fun trim() {
-        val size = file.length()
-        if (size <= maxBytes) return
-        val from = size - maxBytes * 3 / 4
-        val tmp = temp()
-        RandomAccessFile(file, "r").use { f ->
-            f.seek(from)
-            while (true) {
-                val b = f.read()
-                if (b < 0 || b == '\n'.code) break
-            }
-            java.io.FileOutputStream(tmp).use { out ->
-                val buf = ByteArray(1 shl 16)
-                while (true) {
-                    val n = f.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
+        if (file.length() <= maxBytes) return
+        class Line(val number: Int, val at: Long, val size: Long)
+        val plays = ArrayList<Line>()
+        val removed = ArrayList<Line>()
+        var cleared: String? = null
+        var clearedMs = Long.MIN_VALUE
+        file.bufferedReader().useLines { lines ->
+            lines.forEachIndexed { number, l ->
+                val v = TrackJson.read(l) ?: return@forEachIndexed
+                val play = PlayJson.decode(v)
+                if (play != null) {
+                    plays += Line(number, play.startedMs, size(l))
+                    return@forEachIndexed
                 }
-                out.fd.sync()
+                removedKey(v)?.let { removed += Line(number, it.startedMs, size(l)) }
+                v[CLEARED].long?.let {
+                    if (it >= clearedMs) {
+                        clearedMs = it
+                        cleared = l
+                    }
+                }
             }
+        }
+        var room = keptBytes() - (cleared?.let(::size) ?: 0)
+        val kept = HashSet<Int>()
+        fun keep(lines: List<Line>, most: Long) {
+            var left = most
+            // Of two that started together, the one written later is the newer.
+            for (l in lines.asReversed().sortedByDescending { it.at }) {
+                if (l.size > left) break
+                left -= l.size
+                room -= l.size
+                kept += l.number
+            }
+        }
+        keep(removed, room / 4)
+        keep(plays, room)
+        val tmp = temp()
+        java.io.FileOutputStream(tmp).use { s ->
+            val out = s.bufferedWriter()
+            fun line(l: String) {
+                out.write(l)
+                out.write("\n")
+            }
+            cleared?.let(::line)
+            file.bufferedReader().useLines { lines ->
+                lines.forEachIndexed { number, l -> if (number in kept) line(l) }
+            }
+            out.flush()
+            s.fd.sync()
         }
         replace(tmp)
     }
+
+    /** What a trim leaves at most. */
+    private fun keptBytes(): Long = maxBytes * 3 / 4
+
+    /** The room [line] takes in the file, with its end. */
+    private fun size(line: String): Long = line.encodeToByteArray().size + 1L
 
     private fun rewrite(body: ((String) -> Unit) -> Unit) {
         val tmp = temp()
@@ -259,8 +345,12 @@ class ListenLog(private val dir: () -> File, private val maxBytes: Long = MAX_BY
         const val FILE = "plays.jsonl"
         const val OPEN = "play_open.json"
 
-        /** About 40,000 plays, two years or more of listening all day. */
+        /** Room for about 29,000 plays of the usual length: more than a year and a half at fifty a day. */
         const val MAX_BYTES = 16L * 1024 * 1024
+
+        /** A computer's play that started within this long goes in whatever the log's size: 30 days. */
+        private const val RECENT_MS = 30L * 24 * 60 * 60 * 1000
+
         private const val TAIL = 16 * 1024L
         private const val REMOVED = "removed_ms"
         private const val CLEARED = "cleared_ms"

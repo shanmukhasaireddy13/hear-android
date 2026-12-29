@@ -57,7 +57,7 @@ internal object SettingsKinds {
         "notification" to keys(Kind.Text to "buttons"),
         "playback" to keys(
             Kind.Number to "quality normalize downloadFormat mobileQuality downloadQuality",
-            Kind.Switch to "skipSilence hideExplicit downloadWifiOnly downloadLiked fadeWhenPausing resumeOnOpen pickUpQueue skipOnDislike " +
+            Kind.Switch to "skipSilence hideExplicit downloadWifiOnly downloadLiked fadeWhenPausing resumeOnOpen stopWhenClosed pickUpQueue skipOnDislike " +
                 "youtubeLinks eq eqNoClip tempo keepPitch shuffleUnplayedAlbums smartShuffle",
             Kind.Time to "listenedAt",
             Kind.Text to "eqGains",

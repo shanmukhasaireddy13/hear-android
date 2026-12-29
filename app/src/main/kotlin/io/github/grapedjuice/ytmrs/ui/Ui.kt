@@ -31,9 +31,6 @@ import kotlin.math.sqrt
 /** A song's cover flying from its row ([from], in the root) into the queue badge. */
 class Fly(val id: Long, val url: String?, val from: Rect)
 
-/** A message at the bottom, with a button that does [act] when that is set: Undo, or whatever [label] says. */
-class ToastMessage(val id: Long, val text: String, val act: (() -> Unit)?, @param:StringRes val label: Int = R.string.undo)
-
 enum class Sheet { None, Queue, Menu, Sleep, LyricsOptions, Actions, AddTo, Name, Choice, Confirm, Jam, SongInfo, Related, EditPlaylist, Notes, Custom }
 
 /** One option of a [ChoiceMenu]. */
@@ -111,7 +108,7 @@ class Ui(
     val offline: Offline,
     internal val scope: CoroutineScope,
     /** A playlist's or mix's songs as the player would queue them; null when they did not load. */
-    internal val tracksOf: suspend (String) -> List<Track>?,
+    internal val tracksOf: suspend (String, (Int) -> Unit) -> List<Track>?,
     /** Every song of a playlist (not only the first page), to download it; null when they did not load. */
     internal val allTracksOf: suspend (String) -> List<Track>?,
     /** Album and artist pages, loaded once and kept: a card's Play loads the page it would open. */
@@ -130,8 +127,11 @@ class Ui(
     /** On its way, and far enough from both ends that a touch is meant to catch it, not to press what is under the finger. */
     internal val playerCaught: Boolean get() = np.isRunning && np.value in 0.05f..0.95f
 
+    /** The Lyrics screen's coming and going. */
+    internal val lyricsFade = LyricsFade(scope)
+
     /** The Lyrics screen inside Now Playing: 0 the player, 1 the lyrics. */
-    val lyr = Animatable(0f)
+    val lyr = lyricsFade.amount
 
     /** The Lyrics screen's controls: 1 shown, 0 gone after a while without a touch. */
     val lyricsBars = Animatable(1f)
@@ -202,9 +202,8 @@ class Ui(
 
     /** What Back does on the page shown before it leaves it (songs are being picked: stop that); null for nothing. */
     var pageBack by mutableStateOf<(() -> Unit)?>(null)
-    var toast by mutableStateOf<ToastMessage?>(null)
-        private set
-    private var toastIds = 0L
+    internal val toasts = Toasts()
+    val toast: ToastMessage? get() = toasts.now
 
     /** How far over the screen's bottom Now Playing's title block ends, in px: messages go there, above the controls. */
     var npToastRoom by mutableFloatStateOf(0f)
@@ -217,14 +216,13 @@ class Ui(
     var queueBump by mutableLongStateOf(0L)
         internal set
 
-    // On their way out: closed from the moment they are told to, though [np] says so with Reduce
-    // motion only once Now Playing has faded out, and [lyr] once its animation starts. A Back pressed
-    // right after the last one then closes the next thing.
+    // On its way out: closed from the moment it is told to, though [np] says so with Reduce
+    // motion only once Now Playing has faded out. A Back pressed right after the last one then
+    // closes the next thing. [lyricsFade] does the same for the lyrics.
     private var npLeaving by mutableStateOf(false)
-    private var lyrLeaving by mutableStateOf(false)
 
     val nowPlayingOpen: Boolean get() = np.targetValue > 0.5f && !npLeaving
-    val lyricsOpen: Boolean get() = nowPlayingOpen && lyr.targetValue > 0.5f && !lyrLeaving
+    val lyricsOpen: Boolean get() = nowPlayingOpen && lyricsFade.isOpen
 
     /**
      * With Reduce motion, Now Playing fades in and out in place instead of sliding: 0 hidden,
@@ -253,7 +251,7 @@ class Ui(
             scope.launch {
                 try {
                     npFade.animateTo(0f, m.fadeTween(220, ColorEase))
-                    lyr.snapTo(0f)
+                    lyricsFade.shut()
                     np.snapTo(0f)
                     npFade.snapTo(1f)
                 } finally {
@@ -277,27 +275,19 @@ class Ui(
         scope.launch { npFade.snapTo(1f) }
         val slower = motion().dm.takeIf { it > 0f } ?: 1f
         // Closed from the Lyrics screen, that goes with the rest of it. The next time it opens on the player.
-        np.settle(if (open) 1f else 0f, speed, sqrt(NP_STIFFNESS) / slower) { if (!open) lyr.snapTo(0f) }
+        np.settle(if (open) 1f else 0f, speed, sqrt(NP_STIFFNESS) / slower) { if (!open) lyricsFade.shut() }
     }
 
     /** Opens the Lyrics screen (and Now Playing under it). With Reduce motion it crossfades. */
     fun openLyrics() {
         if (!nowPlayingOpen) openNowPlaying()
-        lyrLeaving = false
         val m = motion()
-        scope.launch { lyr.animateTo(1f, if (m.still) m.fadeTween(250, ColorEase) else m.spring(300f, 0.92f, 0.001f)) }
+        lyricsFade.open(if (m.still) m.fadeTween(250, ColorEase) else m.spring(300f, 0.92f, 0.001f))
     }
 
     fun closeLyrics() {
         val m = motion()
-        lyrLeaving = true
-        scope.launch {
-            try {
-                lyr.animateTo(0f, if (m.still) m.fadeTween(200, ColorEase) else m.spring(300f, 0.92f, 0.001f))
-            } finally {
-                lyrLeaving = false
-            }
-        }
+        lyricsFade.close(if (m.still) m.fadeTween(200, ColorEase) else m.spring(300f, 0.92f, 0.001f))
     }
 
     /** Opens a page on the shown tab, out of Now Playing or a sheet if one is up. */
@@ -411,16 +401,16 @@ class Ui(
     }
 
     fun toast(text: String, undo: (() -> Unit)? = null) {
-        toast = ToastMessage(++toastIds, text, undo)
+        toasts.toast(text, undo)
     }
 
     /** The same with another button than Undo: [label] on it, and what it does. */
     fun toast(text: String, @StringRes label: Int, act: () -> Unit) {
-        toast = ToastMessage(++toastIds, text, act, label)
+        toasts.toast(text, label, act)
     }
 
     fun dismissToast(id: Long) {
-        if (toast?.id == id) toast = null
+        toasts.dismiss(id)
     }
 
     /** Opens "Add to playlist" for [track] (over Up next when that is up). */
@@ -471,9 +461,15 @@ class Ui(
                 val now = states.filterValues { it.status == DownloadStatus.Done }.keys
                 val before = done
                 done = now
-                if (before != null) keepCovers((now - before).mapNotNull { offline.index[it]?.track })
+                // The song's too, for a music video kept as its song: that is what shows as it plays.
+                if (before != null) keepCovers((now - before).flatMap { id -> offline.index[id]?.let { listOfNotNull(it.track, it.song) }.orEmpty() })
             }
         }
+    }
+
+    init {
+        // A downloaded list's cover, to have it with no network.
+        scope.launch { offline.lists.covers.collect(::keepListCover) }
     }
 
     /** The card whose Play is loading what it plays (its button shows a spinner), or null. */

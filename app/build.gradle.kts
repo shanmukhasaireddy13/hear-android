@@ -9,7 +9,13 @@ plugins {
 }
 
 // The phone app's own version, apart from the desktop app's.
-val appVersion = "0.0.1"
+val appVersion = "0.0.2"
+
+// Keep the default release small, but allow a separate APK for 32-bit ARM phones.
+val releaseAbi = providers.gradleProperty("aeriAbi").orElse("arm64-v8a").get()
+require(releaseAbi in setOf("arm64-v8a", "armeabi-v7a")) {
+    "aeriAbi must be arm64-v8a or armeabi-v7a"
+}
 
 // 0.4.1 is 401, 1.12.3 is 11203: each part below 100, and a later version always counts higher.
 val appVersionCode: Int = appVersion.substringBefore('-').split('.').map { it.toInt() }
@@ -151,10 +157,8 @@ android {
                 }
                 signingConfigs.getByName("debug")
             }
-            // Compose ships one small native library; phones only need the 64-bit ARM copy.
-            // Kept for size: on other ABIs (x86_64 emulators, Chrome OS) Compose falls back to
-            // its non-native path, so lint's ChromeOsAbiSupport warning is expected.
-            ndk { abiFilters += "arm64-v8a" }
+            // One ABI per release APK keeps downloads small on both 32-bit and 64-bit phones.
+            ndk { abiFilters += releaseAbi }
         }
     }
 

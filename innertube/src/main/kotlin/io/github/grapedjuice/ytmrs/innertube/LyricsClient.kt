@@ -18,10 +18,10 @@ import kotlin.math.abs
 /**
  * Finds lyrics for a song from the sources that need no sign-in or web view: Better Lyrics
  * (through our own caching proxy, see [LyricsProxy]: its own, BiniLyrics, LRCLib, KuGou and QQ
- * Music), Unison (word- or line-timed, or plain) and YouTube Music's own Lyrics tab (plain), all
- * at once, each failing on its own. lrclib.net itself is asked when Better Lyrics brought
- * nothing from it, and for the original of a slowed or sped up song without timed lyrics.
- * NetEase Cloud Music is asked only while it is switched on.
+ * Music), Unison (word- or line-timed, or plain) and YouTube Music's own Lyrics tab (line-timed
+ * and plain, see [LyricsYoutube]), all at once, each failing on its own. lrclib.net itself is
+ * asked when Better Lyrics brought nothing from it, and for the original of a slowed or sped up
+ * song without timed lyrics. NetEase Cloud Music is asked only while it is switched on.
  */
 class LyricsClient(
     private val api: InnerTube,
@@ -80,7 +80,7 @@ class LyricsClient(
                     if (!got.hasLrclib) got.ask { got.add(lrclib(bare, main, durMs)) }
                 }
                 launch { got.ask { got.add(unison(q)) } }
-                launch { got.ask { got.add(listOfNotNull(api.youtubeLyrics(track.id))) } }
+                launch { got.ask { youtube(track.id, durMs, got) } }
                 if (withNetease) launch { got.ask { got.add(netease(q)) } }
             }
             LyricsRetime.lookup(q, got.sources())?.let { (title, edit) ->
@@ -189,6 +189,15 @@ class LyricsClient(
             } catch (_: Exception) {
                 failed()
             }
+        }
+    }
+
+    /** YouTube Music's own lyrics, timed and plain at once: one that fails leaves the other's. */
+    private suspend fun youtube(videoId: String, durMs: Int, got: Gathered) {
+        val tab = LyricsYoutube.tab(api, videoId) ?: return
+        coroutineScope {
+            launch { got.ask { got.add(listOfNotNull(LyricsYoutube.askSynced(http, tab, durMs))) } }
+            launch { got.ask { got.add(listOfNotNull(LyricsYoutube.askPlain(api, tab))) } }
         }
     }
 
@@ -302,8 +311,11 @@ class LyricsClient(
                 "plain" -> make(LyricsProvider.UnisonPlain, LyricsParse.plain(text), null, emptyList())
                 else -> null
             }
-            val sub = data["submitter"]
-            val credit = UnisonCredit(nonBlank(data["videoId"]) ?: videoId, nonBlank(sub["displayName"]), nonBlank(sub["keyId"]))
+            // Who submitted them goes with the link to their page: both or neither.
+            val name = nonBlank(data["submitter"]["displayName"])
+            val key = nonBlank(data["submitter"]["keyId"])
+            val named = name != null && key != null
+            val credit = UnisonCredit(nonBlank(data["videoId"]) ?: videoId, name.takeIf { named }, key.takeIf { named })
             return listOfNotNull(lyrics?.copy(credit = credit))
         }
 

@@ -1,0 +1,8 @@
+# People whose pull requests get the "vouched" label. One GitHub username per line.
+buraakkcayir
+cramangako
+helbetmathias
+iNguyenQuocDoan
+Juanpalai
+Ninso112
+Twil3akine

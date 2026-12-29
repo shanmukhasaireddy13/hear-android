@@ -32,7 +32,13 @@ import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
+import io.github.grapedjuice.ytmrs.innertube.ApiError
+import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
+import io.github.grapedjuice.ytmrs.innertube.NoStream
+import io.github.grapedjuice.ytmrs.innertube.Refused
 import io.github.grapedjuice.ytmrs.innertube.Resolved
+import io.github.grapedjuice.ytmrs.innertube.Unavailable
+import io.github.grapedjuice.ytmrs.innertube.Want
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -52,8 +58,7 @@ import java.io.IOException
  */
 @OptIn(UnstableApi::class)
 class ResolvingMediaSource(
-    /** What plays: the song asked for, or the song of the music video asked for, once that is found. */
-    @Volatile private var item: MediaItem,
+    mediaItem: MediaItem,
     private val services: YtmServices,
     private val scope: CoroutineScope,
     private val loadErrorPolicy: LoadErrorHandlingPolicy,
@@ -62,6 +67,17 @@ class ResolvingMediaSource(
     /** Stands for the player this plays in, to tell it from another one ([StreamHandoff]). */
     private val owner: Any,
 ) : CompositeMediaSource<Int>() {
+    /**
+     * What plays: the song asked for, or the song of the music video asked for, once that is found.
+     * Without what an earlier prepare of it noted on it ([StaleStreams]).
+     */
+    @Volatile private var item: MediaItem = mediaItem.untagged()
+
+    /**
+     * The stream the player held for this item, when it was put in its own place again
+     * ([Replacing]). For the first prepare alone: a later one may follow a refusal of that very stream.
+     */
+    private var had: Looked? = (mediaItem.localConfiguration?.tag as? Replacing)?.had
     private var child: MediaSource? = null
 
     /** An audio provider's file, when that is what [child] plays, and how long it says it is. */
@@ -77,13 +93,18 @@ class ResolvingMediaSource(
         val handler: Handler = Util.createHandlerForCurrentLooper()
         val gen = ++generation
         val videoId = item.mediaId
+        val standby = had
+        had = null
         // A downloaded song plays from its file: no network, no account.
         services.offline.playable(videoId)?.let { d ->
             if (BuildConfig.DEBUG) Log.d(TAG, "playing $videoId from its download")
+            // The child's timeline carries the item, so the queue learns of a change by it.
+            item = downloadedAs(item, d)
+            val id = item.mediaId
             val db = d.loudnessDb
-            if (db != null) services.loudness[videoId] = db else services.loudness.remove(videoId)
-            services.onLoudness?.invoke(videoId)
-            services.sounds[videoId] = SoundStart.of(d)
+            if (db != null) services.loudness[id] = db else services.loudness.remove(id)
+            services.onLoudness?.invoke(id)
+            services.sounds[id] = SoundStart.of(d)
             val c = offlineChild(d)
             child = c
             prepareChildSource(0, c)
@@ -96,7 +117,7 @@ class ResolvingMediaSource(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(e)
+                stillHad(standby, e)?.let { Result.success(it) } ?: Result.failure(e)
             }
             handler.post {
                 if (gen != generation) return@post
@@ -105,7 +126,7 @@ class ResolvingMediaSource(
                         // The child's timeline carries the item, so the queue learns of a change by it.
                         item = found.item
                         val id = found.item.mediaId
-                        val r = found.resolved
+                        val r = found.looked.stream
                         if (BuildConfig.DEBUG) Log.d(TAG, "resolved $videoId${if (id == videoId) "" else " as its song $id"}: ${r.describe()}")
                         val db = when (r) {
                             is Resolved.File -> r.stream.loudnessDb
@@ -115,7 +136,7 @@ class ResolvingMediaSource(
                         if (db != null) services.loudness[id] = db else services.loudness.remove(id)
                         services.onLoudness?.invoke(id)
                         services.sounds[id] = SoundStart.of(r, item.toTrack().duration, services.sources::nameOf)
-                        childFor(r, found.reading)
+                        childFor(found.looked, found.reading)
                     },
                     onFailure = { e -> failedChild(ResolveFailed(videoId, e)) },
                 )
@@ -138,25 +159,38 @@ class ResolvingMediaSource(
         return found(item)
     }
 
+    /** What plays [standby], when a new stream was not to be had because of the network; null otherwise. */
+    private fun stillHad(standby: Looked?, failure: Exception): Found? {
+        if (standby == null || !standby.askedAs(services.api.account?.who) || !networkFailed(failure)) return null
+        return try {
+            Found(item, standby, reading(item, standby.stream))
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     private suspend fun found(song: MediaItem): Found {
-        val r = streamOf(song)
-        return Found(song, r, reading(song, r))
+        val looked = streamOf(song)
+        return Found(song, looked, reading(song, looked.stream))
     }
 
     /** What there is to play: [item], its stream, and how that is read. */
-    private class Found(val item: MediaItem, val resolved: Resolved, val reading: FileReading?)
+    private class Found(val item: MediaItem, val looked: Looked, val reading: FileReading?)
 
     /** The stream of [song]: as it was [found ahead][findAhead], as the other player of a crossfade found it, or found now, for that one to have too. */
-    private suspend fun streamOf(song: MediaItem): Resolved {
-        val ahead = services.ahead.take(song.mediaId, owner)
+    private suspend fun streamOf(song: MediaItem): Looked {
+        val want = services.askedWant()
+        val who = services.api.account?.who
+        // One found for another quality or account, or before High could be asked for, is looked for anew.
+        val ahead = services.ahead.take(song.mediaId, owner)?.takeIf { it.fits(want, who) }
         // An audio provider that may have it was not asked for the song from its start.
         if (ahead != null && (!services.audio.mayHave(song.toTrack()) || startsAt(item) > 0)) return ahead
         if (services.playingPrefs.between.value != Between.Crossfade) return find(song)
-        services.handoff.take(song.mediaId, owner)?.let { return it }
+        services.handoff.take(song.mediaId, owner)?.takeIf { it.fits(want, who) }?.let { return it }
         return find(song).also { services.handoff.offer(song.mediaId, owner, it) }
     }
 
-    private suspend fun find(song: MediaItem): Resolved = services.findStream(song) { startsAt(item) }
+    private suspend fun find(song: MediaItem): Looked = services.findStream(song) { startsAt(item) }
 
     /** What was resolved, for the debug log: no URL in it. */
     private fun Resolved.describe(): String = when (this) {
@@ -189,18 +223,19 @@ class ResolvingMediaSource(
         }
     }
 
-    private fun childFor(r: Resolved, reading: FileReading?): MediaSource = when (r) {
+    /** The source that plays [looked]. YouTube's stream is noted on the item, to tell later whether it still does ([StaleStreams]). */
+    private fun childFor(looked: Looked, reading: FileReading?): MediaSource = when (val r = looked.stream) {
         is Resolved.File -> {
             val mime = if (r.stream.opus) MimeTypes.AUDIO_WEBM else MimeTypes.AUDIO_MP4
             ProgressiveMediaSource.Factory(reading!!.through.source, EXTRACTORS)
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(mime).setCustomCacheKey(reading.through.key).build())
+                .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(mime).setCustomCacheKey(reading.through.key).setTag(looked).build())
         }
         is Resolved.Hls -> {
             val network = OkHttpDataSource.Factory(services.http).setUserAgent(r.hls.userAgent)
             HlsMediaSource.Factory(network)
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                .createMediaSource(item.buildUpon().setUri(r.hls.mediaPlaylistUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+                .createMediaSource(item.buildUpon().setUri(r.hls.mediaPlaylistUrl).setMimeType(MimeTypes.APPLICATION_M3U8).setTag(looked).build())
         }
         is Resolved.External -> {
             external = reading!!.external
@@ -232,7 +267,7 @@ class ResolvingMediaSource(
         val read = CacheDataSource.Factory().setCache(services.offline.cache).setCacheWriteDataSinkFactory(null)
         return ProgressiveMediaSource.Factory(read, if (d.from == null) EXTRACTORS else ExternalDataSource.EXTRACTORS)
             .setLoadErrorHandlingPolicy(loadErrorPolicy)
-            .createMediaSource(item.buildUpon().setUri(ChunkedDataSource.uriFor(item.mediaId)).setMimeType(d.mime).setCustomCacheKey(item.mediaId).build())
+            .createMediaSource(downloadedFile(item, d))
     }
 
     /** A source whose only load fails with [error], so the failure is this song's alone. */
@@ -305,6 +340,14 @@ class ResolvingMediaSource(
     }
 }
 
+/** Whether [e] is the network's or a server's passing trouble, and not an answer about the song or the account. */
+internal fun networkFailed(e: Exception): Boolean = e is IOException &&
+    e !is Refused && e !is NeedsAccount && e !is NoStream && e !is Unavailable &&
+    !(e is ApiError && e.status < 500 && e.status != 429)
+
+/** [this] without what was noted on it of a stream found before. */
+private fun MediaItem.untagged(): MediaItem = if (localConfiguration?.tag == null) this else buildUpon().setTag(null).build()
+
 /**
  * The song to play in place of [item], when that is a music video ([SongVersions]). Not in a jam:
  * everyone there plays what was added.
@@ -319,22 +362,52 @@ internal suspend fun YtmServices.songInstead(item: MediaItem): MediaItem? {
 }
 
 /**
+ * The quality a stream is asked in, once it can be told: it goes by the account and the
+ * settings, so both are read first. Neither wait can go on for good.
+ */
+private suspend fun YtmServices.askedWant(): Want {
+    accountLoaded.await()
+    playbackPrefs.loaded.await()
+    return resolver.wantNow()
+}
+
+/**
  * The stream of [song], which is to start [startsAt] ms in: from an audio provider when there is
  * one that has it, else from YouTube. Looks into the cache, so not on the main thread.
+ * [orLesser]: whether a lesser kept copy will do when YouTube can't be asked. What is returned
+ * has the quality and account that were really asked, which may have changed on the way.
  */
-private suspend fun YtmServices.findStream(song: MediaItem, startsAt: suspend () -> Long): Resolved {
+private suspend fun YtmServices.findStream(song: MediaItem, orLesser: Boolean = true, startsAt: suspend () -> Long): Looked {
     val track = song.toTrack()
+    var asked = askedWant()
+    var who = api.account?.who
+    fun askNow(): Want {
+        asked = resolver.wantNow()
+        who = api.account?.who
+        return asked
+    }
     // One played before may still be here, whole: then YouTube is not asked for anything.
     songCache.ready()
     val connected = online.value
-    fun kept() = songCache.whole(song.mediaId, resolver.wantNow(), connected)
+    fun copy(want: Want, online: Boolean) = songCache.whole(song.mediaId, want, online)?.let { standIn(it, want) }
+    fun kept() = copy(askNow(), connected)
     // Offline nobody else has to be asked first.
-    if (!connected) kept()?.let { return it }
-    val youtube = suspend { kept() ?: resolver.resolve(song.mediaId, uploaded = track.uploaded) }
+    if (!connected) kept()?.let { return Looked(it, asked, who) }
+    fun lesser() = if (orLesser) copy(askNow(), online = false) else null
+    val youtube: suspend () -> Resolved = {
+        keptOrAsked(::kept, ::lesser) {
+            askNow()
+            resolver.resolve(song.mediaId, uploaded = track.uploaded)
+        }
+    }
     // In a jam everyone plays the same audio.
-    if (audio.none || jam.active) return youtube()
-    val quality = playbackPrefs.streamQuality(isMetered())
-    return audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality, startsAt()), youtube)
+    val found = if (audio.none || jam.active) {
+        youtube()
+    } else {
+        val quality = playbackPrefs.streamQuality(isMetered())
+        audio.play(AudioRequest(track, AudioRequest.Purpose.Play, quality, startsAt()), youtube)
+    }
+    return Looked(found, asked, who)
 }
 
 /**
@@ -347,8 +420,9 @@ internal suspend fun YtmServices.findAhead(item: MediaItem, by: Any) {
         accountLoaded.await()
         val song = songInstead(item) ?: item
         // It will go on partway, and some audio providers leave a song to YouTube then.
-        val found = findStream(song) { 1 }
-        ahead.offer(song.mediaId, by, found, if (found is Resolved.External) StreamHandoff.KEEP_MS else AHEAD_MS)
+        // No lesser copy: it would be held on to long after the network is good again.
+        val found = findStream(song, orLesser = false) { 1 }
+        ahead.offer(song.mediaId, by, found, if (found.stream is Resolved.External) StreamHandoff.KEEP_MS else AHEAD_MS)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

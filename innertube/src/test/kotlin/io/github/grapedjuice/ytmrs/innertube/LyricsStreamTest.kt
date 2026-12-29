@@ -224,6 +224,7 @@ class LyricsStreamTest {
             listOf(
                 "bLyrics-richsynced", "unison-richsynced", "binimum-richsynced", "unison-wordsynced", "portato-richsynced",
                 "netease-wordsynced", "bLyrics-synced", "unison-synced", "binimum-synced", "lrclib-synced", "legato-synced", "netease-synced", "original-retimed",
+                "yt-synced",
                 "unison-plain", "lrclib-plain", "netease-plain", "yt-lyrics",
             ),
             LyricsProvider.ORDER.map { it.key },
@@ -243,6 +244,29 @@ class LyricsStreamTest {
         assertFalse(found.copy(version = KeptLyrics.VERSION + 1).good(1000))
         val text = InnerTube.json.encodeToString(KeptLyrics.serializer(), found)
         assertEquals(found, InnerTube.json.decodeFromString(KeptLyrics.serializer(), text))
+    }
+
+    @Test
+    fun whatVersionOneKeptIsGoodOnlyForWordsTimedInAnotherFormatThanLrc() {
+        fun of(p: LyricsProvider, sync: LyricsSync = p.sync) = Lyrics(listOf(LyricLine(1000, 2000, "la")), sync, p)
+        fun kept(vararg l: Lyrics) = KeptLyrics("v", 1000, LyricsSet(l.toList()), 1)
+        assertTrue(kept(of(LyricsProvider.BetterRich)).good(1000))
+        for (p in listOf(LyricsProvider.UnisonWord, LyricsProvider.LrclibSynced, LyricsProvider.BetterSynced, LyricsProvider.YoutubePlain)) {
+            assertFalse(kept(of(p)).good(1000), p.key)
+        }
+        assertFalse(kept().good(1000))
+        // Said to be word-timed, but only its lines are.
+        assertFalse(kept(of(LyricsProvider.BetterRich, LyricsSync.Line)).good(1000))
+        // Whatever is best, what counts is what the listener sees.
+        val both = kept(of(LyricsProvider.BetterRich), of(LyricsProvider.YoutubePlain))
+        assertTrue(both.good(1000))
+        assertFalse(both.good(1000) { id, set -> set.get(LyricsProvider.YoutubePlain).takeIf { id == "v" } })
+        assertFalse(both.good(1000 + KeptLyrics.FOUND_S))
+        // The others are only for want of something newer, and no longer than those.
+        val plain = kept(of(LyricsProvider.YoutubePlain))
+        assertTrue(plain.young(1000 + KeptLyrics.FOUND_S - 1))
+        assertFalse(plain.young(1000 + KeptLyrics.FOUND_S))
+        assertFalse(plain.copy(version = KeptLyrics.VERSION + 1).young(1000))
     }
 
     // ------------------------------------------------------------------ speed edits
@@ -317,6 +341,9 @@ class LyricsStreamTest {
         val quiet = lyrics(LyricLine(1000, 9000, "", instrumental = true), LyricsSync.Line)
         assertNotNull(LyricsRetime.lookup(slowed, listOf(plain, quiet)))
         for (s in listOf(LyricsSync.Line, LyricsSync.Word)) assertNull(LyricsRetime.lookup(slowed, listOf(lyrics(LyricLine(1000, 1500, "exact"), s))))
+        // YouTube Music's times can be the original's, and the retimed ones go before them.
+        val youtube = lyrics(LyricLine(1000, 1500, "original's"), LyricsSync.Line).copy(provider = LyricsProvider.YoutubeSynced)
+        assertNotNull(LyricsRetime.lookup(slowed, listOf(youtube)))
         assertNull(LyricsRetime.lookup(slowed.copy(bareSong = "Song"), emptyList()))
         assertNull(LyricsRetime.lookup(slowed.copy(duration = null), emptyList()))
     }
@@ -518,5 +545,9 @@ class LyricsStreamTest {
         val set = client(net).fetch(track.copy(title = "Song (Slowed)"))
         assertEquals(LyricsProvider.OriginalRetimed, set.best!!.provider)
         assertEquals(12_500, set.best!!.lines.first { !it.instrumental }.startMs)
+        // Its choruses too, when the original's are written once with all of their times.
+        val hits = listOf(hit("Song", "Artist", 160.0, "[00:20]Verse\n[00:10][00:40]Chorus"))
+        val l = LyricsRetime.fromLrclib(hits, "Song", "Artist", LyricsRetime.Edit.Slowed, 200.0)!!
+        assertEquals(listOf(12_500 to "Chorus", 25_000 to "Verse", 50_000 to "Chorus"), l.lines.filter { !it.instrumental }.map { it.startMs to it.text })
     }
 }

@@ -119,7 +119,7 @@ data class ThemeSpec(
 val LocalSpec = compositionLocalOf { ThemeSpec() }
 
 /**
- * The type of every text the app draws, or null for the phone's own. The text styles are made in
+ * The type of every text the app draws but the lyrics, or null for the phone's own. The text styles are made in
  * plain functions, so this is one value for the app; reading it in composition follows a change.
  */
 var uiFont: FontFamily? by mutableStateOf(null)

@@ -147,6 +147,17 @@ class OutsideStartsTest {
     }
 
     @Test
+    fun `each start within that moment is told of`() = picked { computer, starts ->
+        computer.answers.complete(true)
+        starts.press()
+        settle()
+        starts.press()
+        settle()
+        assertTrue(starts.holds)
+        assertEquals(2, changes)
+    }
+
+    @Test
     fun `the service stays up for a moment`() = picked { computer, starts ->
         computer.answers.complete(true)
         starts.press()

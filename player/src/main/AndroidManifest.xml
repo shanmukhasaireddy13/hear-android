@@ -16,6 +16,13 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- The car and the Assistant: Android hides other apps from this one, and one that can't be looked up is not trusted to control playback (ControllerAccess). -->
+    <queries>
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.carassistant" />
+    </queries>
+
     <application>
         <!-- Anything may connect to it; what it may then do is decided there (SessionButtons.onConnect).
              The last action is how the car, and the system after a restart, find it. -->

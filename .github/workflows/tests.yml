@@ -1,8 +1,9 @@
 name: Tests
 
-# Runs the unit tests and Android lint, and makes release builds, on every pull request and
-# on main. Not for changes only to the README, its pictures and the privacy policy, which the
-# build doesn't use. The license files and notices are not left out: they go into the APK.
+# Runs the unit tests and Android lint, makes release builds and checks that the source files
+# have area labels, on every pull request and on main. Not for changes only to the README,
+# its pictures and the privacy policy, which the build doesn't use. The license files and
+# notices are not left out: they go into the APK.
 #
 # A pull request can come from a fork and runs its code here, so: the pull_request event
 # only, a read-only token and no secrets.
@@ -22,10 +23,30 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
-# For Gradle's cache, both jobs use the basic provider: it is the open-source one, and the
-# default one comes under separate terms. Both jobs get the same cache key, so only the tests
+# For Gradle's cache, both Gradle jobs use the basic provider: it is the open-source one, and
+# the default one comes under separate terms. Both get the same cache key, so only the tests
 # job writes to the cache, and only on main; the release build and pull requests just read it.
 jobs:
+  # Area labels go by file path, so a file that no rule names would never get one.
+  labeler:
+    name: Area label coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .github/scripts
+
+      - run: node .github/scripts/check-labeler.cjs
+
   test:
     name: Unit tests and lint
     runs-on: ubuntu-latest
@@ -61,7 +82,7 @@ jobs:
       # The same tasks a release runs. --continue carries on past a failed task, so one run
       # shows both the failed tests and what lint found.
       - name: Unit tests and lint
-        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug
+        run: ./gradlew --continue :innertube:test :jam:test :link:test :cast:test testDebugUnitTest lintDebug animalsnifferMain
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -70,6 +91,7 @@ jobs:
           path: |
             */build/reports/tests/
             */build/reports/lint-results-*.html
+            */build/reports/animalsniffer/
           if-no-files-found: ignore
           retention-days: 7
 

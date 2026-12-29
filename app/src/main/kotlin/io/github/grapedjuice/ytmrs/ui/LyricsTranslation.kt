@@ -29,14 +29,15 @@ object LyricsTranslation {
         }
 
     /**
-     * [lyrics] with the romanization in place of each line that has one; the others stay. Words
+     * [lyrics] with the romanization in place of each line that has one; the others stay, and so does
+     * one that says the same, with its own times. Words
      * keep the source's own timing for them, or share the line's by their length.
      */
     fun romanized(lyrics: Lyrics): Lyrics = lyrics.copy(
         lines = lyrics.lines.map { l ->
             val text = l.romanization?.trim()
             when {
-                l.instrumental || text.isNullOrEmpty() -> l
+                l.instrumental || text.isNullOrEmpty() || text.equals(l.text.trim(), ignoreCase = true) -> l
                 else -> l.copy(
                     text = text,
                     words = l.romanWords.ifEmpty { if (l.words.isEmpty()) emptyList() else spread(text, l.startMs, l.endMs) },
@@ -91,3 +92,10 @@ object LyricsTranslation {
             },
         )
 }
+
+/** What a line shows, as it is copied and shared: its text, and nothing for a pause. */
+internal fun shownText(line: LyricLine): String = if (line.instrumental) "" else LyricsTiming.lineText(line).trim()
+
+/** The line's translation in [lang]. */
+fun translationOf(line: LyricLine, lang: String?): String? =
+    (lang?.let { line.translations[it] } ?: line.translations.values.firstOrNull())?.takeIf { it.isNotBlank() }

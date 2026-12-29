@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.LyricLine
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
@@ -35,6 +36,19 @@ class LyricsChoiceTest {
         assertEquals(300, one.offsetFor(LyricsProvider.UnisonRich))
         assertEquals(1200, songs.getValue("-_x9").offsetFor(LyricsProvider.BetterRich))
         assertEquals(0, songs.getValue("-_x9").offsetFor(null))
+    }
+
+    @Test
+    fun `syllable sources are told apart from word ones`() {
+        val syllable = LyricsProvider.entries.filter { it.syllable }
+        assertEquals(listOf(LyricsProvider.BetterRich, LyricsProvider.UnisonRich, LyricsProvider.BiniRich), syllable)
+        assertTrue(syllable.all { it.sync == LyricsSync.Word })
+        assertEquals(R.string.sync_syllable, LyricsSync.Word.label(LyricsProvider.UnisonRich))
+        assertEquals(R.string.sync_word, LyricsSync.Word.label(LyricsProvider.UnisonWord))
+        assertEquals(R.string.sync_line, LyricsSync.Line.label(LyricsProvider.UnisonRich))
+        // No two sources of one site read the same.
+        val labels = LyricsProvider.ORDER.map { it.family() to it.sync.label(it) }
+        assertEquals(labels.distinct(), labels)
     }
 
     @Test

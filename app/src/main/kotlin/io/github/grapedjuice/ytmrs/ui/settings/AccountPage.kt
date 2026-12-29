@@ -1,6 +1,12 @@
 package io.github.grapedjuice.ytmrs.ui.settings
 
+import android.accounts.AccountManager
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.SignInActivity
+import io.github.grapedjuice.ytmrs.SignInSite
 import io.github.grapedjuice.ytmrs.ui.AccountState
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Avatar
@@ -73,6 +81,7 @@ private fun AccountPage(model: AppModel) {
                         }
                     }
                 }
+                PhoneAccount(enabled = !busy)
             }
             Note(stringResource(R.string.sign_in_privacy))
         }
@@ -97,6 +106,37 @@ private fun AccountPage(model: AppModel) {
         }
     }
 }
+
+/**
+ * Picks one of the Google accounts on this phone, in Android's own list, and opens Google's page
+ * with its address filled in. Only the address is told: Google gives a session to its own apps
+ * alone, so its page still asks for the password, or another proof. Not there on a phone without
+ * Google's accounts, where that list would be empty.
+ */
+@Composable
+private fun PhoneAccount(enabled: Boolean) {
+    val context = LocalContext.current
+    if (!remember { hasGoogleAccounts(context) }) return
+    val picked = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (result.resultCode == Activity.RESULT_OK && email != null) context.startActivity(SignInActivity.intent(context, SignInSite.YouTube, email))
+    }
+    Divider()
+    NavRow(Icons.User, stringResource(R.string.sign_in_phone_account), stringResource(R.string.sign_in_phone_account_detail)) {
+        if (!enabled) return@NavRow
+        try {
+            picked.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf(GOOGLE), null, null, null, null))
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(SignInActivity.intent(context, SignInSite.YouTube))
+        }
+    }
+}
+
+/** The type of Google's accounts. */
+private const val GOOGLE = "com.google"
+
+/** Whether this phone can hold Google accounts, with or without one on it. */
+private fun hasGoogleAccounts(context: Context): Boolean = AccountManager.get(context).authenticatorTypes.any { it.type == GOOGLE }
 
 /** The account card at the top of Settings: avatar, name, and how it is signed in. */
 @Composable

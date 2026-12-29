@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
@@ -35,14 +36,19 @@ class Notice private constructor(
     private val text: String?,
     @param:StringRes private val id: Int,
     private val args: Array<out Any>,
+    val topic: String?,
     val undo: (() -> Unit)?,
 ) {
-    constructor(text: String, undo: (() -> Unit)? = null) : this(text, 0, emptyArray(), undo)
+    constructor(text: String, undo: (() -> Unit)? = null) : this(text, 0, emptyArray(), null, undo)
 
-    constructor(@StringRes id: Int, vararg args: Any, undo: (() -> Unit)? = null) : this(null, id, args, undo)
+    /**
+     * [topic], when set, makes this a running value: while a toast of the same topic is up, its
+     * words change in place. A notice with a topic is shown without Undo: one passed as [undo] is dropped.
+     */
+    constructor(@StringRes id: Int, vararg args: Any, topic: String? = null, undo: (() -> Unit)? = null) : this(null, id, args, topic, undo)
 
     /** The toast's words. */
-    fun words(ui: Ui): String = text ?: ui.string(id, *args)
+    internal fun words(context: Context): String = text ?: context.getString(id, *args)
 }
 
 /** What the listener is told when playback stopped by itself. Offline, it starts again by itself. */
@@ -114,7 +120,7 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
     // Last.fm and ListenBrainz connecting (or not).
     LaunchedEffect(Unit) { model.connections.notes.collect { ui.toast(it) } }
     // Whatever any other part of the app has to say.
-    LaunchedEffect(Unit) { model.notices.collect { ui.toast(it.words(ui), it.undo) } }
+    LaunchedEffect(Unit) { ui.toasts.follow(model.notices, ui.context) }
 
     // Something was played in place of a queue with songs the person had added: it can come back.
     LaunchedEffect(Unit) {

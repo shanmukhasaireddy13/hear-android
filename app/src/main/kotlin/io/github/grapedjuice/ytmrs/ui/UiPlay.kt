@@ -123,7 +123,7 @@ fun Ui.radioFrom(playlistId: String, name: String, fallback: Track?) {
         return
     }
     scope.launch {
-        val tracks = tracksOf(playlistId)?.takeIf { it.isNotEmpty() }
+        val tracks = tracksOf(playlistId) {}?.takeIf { it.isNotEmpty() }
         when {
             tracks != null -> player.play(tracks, 0, PlaySource(SourceKind.Radio, name))
             fallback != null -> player.startRadio(fallback)
@@ -138,9 +138,17 @@ fun Ui.playPlaylist(playlistId: String, name: String, shuffle: Boolean = false) 
     scope.launch { playPlaylistNow(playlistId, name, shuffle) }
 }
 
-internal suspend fun Ui.playPlaylistNow(playlistId: String, name: String, shuffle: Boolean, source: PlaySource = PlaySource(SourceKind.Playlist, name, playlistId)) {
-    val tracks = tracksOf(playlistId)?.takeIf { it.isNotEmpty() }?.let { if (shuffle) it.shuffled() else it }
-    if (tracks != null) player.playAll(tracks, source) else toast(context.getString(R.string.error_generic))
+internal suspend fun Ui.playPlaylistNow(
+    playlistId: String,
+    name: String,
+    shuffle: Boolean,
+    source: PlaySource = PlaySource(SourceKind.Playlist, name, playlistId),
+    /** Hears why there is nothing to play. */
+    failed: (Int) -> Unit = { toast(context.getString(R.string.error_generic)) },
+) {
+    var why = R.string.error_generic
+    val tracks = tracksOf(playlistId) { why = it }?.takeIf { it.isNotEmpty() }?.let { if (shuffle) it.shuffled() else it }
+    if (tracks != null) player.playAll(tracks, source) else failed(why)
 }
 
 /** An artist's Play (or Shuffle), as on their page: the artist's own mix, else their top songs. */
@@ -148,12 +156,12 @@ fun Ui.playArtist(p: ArtistPage, shuffle: Boolean) {
     scope.launch { playArtistNow(p, shuffle) }
 }
 
-internal suspend fun Ui.playArtistNow(p: ArtistPage, shuffle: Boolean) {
+internal suspend fun Ui.playArtistNow(p: ArtistPage, shuffle: Boolean, failed: (Int) -> Unit = { toast(context.getString(R.string.error_generic)) }) {
     val id = (if (shuffle) p.shuffle else p.play)?.playlistId ?: p.play?.playlistId
     // "Playing from artist", the name opening their page.
     val source = artistSource(p)
     when {
-        id != null -> playPlaylistNow(id, p.name, shuffle, source)
+        id != null -> playPlaylistNow(id, p.name, shuffle, source, failed)
         p.topSongs.isNotEmpty() -> player.playAll(if (shuffle) p.topSongs.shuffled() else p.topSongs, source)
         else -> toast(context.getString(R.string.error_generic))
     }

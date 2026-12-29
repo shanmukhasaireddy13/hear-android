@@ -50,8 +50,8 @@ class SettingsIndexTest {
         "sources_allow_network",
         // About one source, or one computer: found by "Sources" and "Computer".
         "sources_test", "sources_allow_downloads", "link_in_sync", "link_forget",
-        // Has the computer's name in it: its entry is find_share_sources.
-        "link_share_sources",
+        // Have the computer's name in them: their entries are find_share_settings, find_share_sources and find_share_plays.
+        "link_share_settings", "link_share_sources", "link_share_plays",
         // Under ListenBrainz.
         "listenbrainz_token_link",
     )

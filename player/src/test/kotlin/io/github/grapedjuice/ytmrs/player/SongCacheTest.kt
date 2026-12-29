@@ -84,6 +84,59 @@ class SongCacheTest {
         assertNull(SongCopies.choose(emptyList(), Want.Play, online = false))
     }
 
+    @Test fun `standard AAC does not stand in for Opus with a network`() {
+        for (picked in listOf(Want.Aac, Want.Play)) {
+            for (itag in listOf(140, 139)) {
+                val aac = listOf(SongCopy("a", itag, 1, picked))
+                for (want in listOf(Want.Play, Want.High, Want.HighOpus)) {
+                    assertNull(SongCopies.choose(aac, want, online = true), "$itag kept as $picked, wanted as $want")
+                    assertEquals(aac[0], SongCopies.choose(aac, want, online = false), "offline any will do")
+                }
+            }
+            val aac = SongCopy("a", 140, 1, picked)
+            assertEquals(aac, SongCopies.choose(listOf(aac), Want.Aac, online = true))
+            assertEquals(aac, SongCopies.choose(listOf(aac), Want.Saver, online = true))
+        }
+    }
+
+    @Test fun `standard AAC does where there is no Opus to be had`() {
+        val aac = SongCopy("a", 140, 1, Want.Aac)
+        assertEquals(aac, SongCopies.choose(listOf(aac), Want.Play, online = true, opus = false))
+        assertNull(SongCopies.choose(listOf(aac), Want.High, online = true, opus = false), "still a lesser one")
+    }
+
+    @Test fun `a better copy is taken before the codec wanted`() {
+        val high = SongCopy("h", 141, 1, Want.High)
+        val opus = SongCopy("o", 251, 2, Want.Play)
+        for (copies in listOf(listOf(high, opus), listOf(opus, high))) {
+            assertEquals(high, SongCopies.choose(copies, Want.Play, online = true))
+        }
+    }
+
+    @Test fun `offline the codec wanted is taken too`() {
+        val opus = SongCopy("o", 251, 1, Want.Play)
+        val aac = SongCopy("a", 140, 2, Want.Aac)
+        for (copies in listOf(listOf(opus, aac), listOf(aac, opus))) {
+            assertEquals(opus, SongCopies.choose(copies, Want.Play, online = false))
+            assertEquals(aac, SongCopies.choose(copies, Want.Aac, online = false))
+        }
+    }
+
+    @Test fun `256 kbps AAC does for Opus`() {
+        val best = SongCopy("h", 141, 1, Want.High)
+        assertEquals(best, SongCopies.choose(listOf(best), Want.Play, online = true))
+        assertEquals(best, SongCopies.choose(listOf(best), Want.High, online = true))
+    }
+
+    @Test fun `of equally good copies the codec wanted is taken`() {
+        val opus = SongCopy("o", 251, 1, Want.Play)
+        val aac = SongCopy("a", 140, 2, Want.Aac)
+        for (copies in listOf(listOf(opus, aac), listOf(aac, opus))) {
+            assertEquals(opus, SongCopies.choose(copies, Want.Play, online = true))
+            assertEquals(aac, SongCopies.choose(copies, Want.Aac, online = true))
+        }
+    }
+
     @Test fun `a copy is not blamed for what is not its doing`() {
         val external = Resolved.External(provider = "sources", key = "1", url = "https://example.com/1")
         assertTrue(SongCache.mayBeTheCopy(listOf(IOException("malformed"))))

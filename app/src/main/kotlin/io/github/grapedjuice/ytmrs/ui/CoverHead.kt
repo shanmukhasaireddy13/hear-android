@@ -179,11 +179,11 @@ internal fun DrawScope.drawBarShade(bar: Dp, dark: Boolean, strong: Float) {
 /**
  * The cover at the top of an album's or playlist's page: edge to edge from the top of the screen,
  * melting into a blurred copy of itself ([blurFrom]) and with it into the page. It is left behind
- * a little, grows and fades out as [list] scrolls. [art] is drawn in the place of [thumbs], when
+ * a little, grows and fades out as [list] scrolls, and grows with a [pull] at the top. [art] is drawn in the place of [thumbs], when
  * there is any. [shade] is what the status bar's icons need under them.
  */
 @Composable
-internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit)?, blurFrom: String?, list: LazyListState, shade: BarShade?, modifier: Modifier = Modifier) {
+internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit)?, blurFrom: String?, list: LazyListState, pull: TopPull, shade: BarShade?, modifier: Modifier = Modifier) {
     val theme = Ytm.theme
     val motion = LocalMotion.current
     val mist = rememberMist(blurFrom)
@@ -192,7 +192,7 @@ internal fun CoverHead(thumbs: List<Thumb>, art: (@Composable (Modifier) -> Unit
     val dimmed by animateFloatAsState(dim, motion.fadeTween(300, ColorEase), label = "coverDim")
     val bar = statusTop()
     val shaded by animateFloatAsState(shade?.strength ?: 0f, motion.fadeTween(300, ColorEase), label = "barShade")
-    Box(modifier.clipToBounds()) {
+    Box(modifier.growsWith(pull, COVER_HEIGHT).clipToBounds()) {
         Box(
             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(MIST_HEIGHT).drawBehind {
                 if (mist != null) drawImage(mist.soft, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = shown)

@@ -33,9 +33,11 @@ import androidx.compose.ui.unit.dp
 import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.QueueView
 import io.github.grapedjuice.ytmrs.ui.CoverSwipe
+import io.github.grapedjuice.ytmrs.ui.LyricsFade
 import io.github.grapedjuice.ytmrs.ui.LyricsScreen
 import io.github.grapedjuice.ytmrs.ui.PreviewShown
 import io.github.grapedjuice.ytmrs.ui.PreviewWhole
+import io.github.grapedjuice.ytmrs.ui.UNSEEN
 import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.Ytm
 import io.github.grapedjuice.ytmrs.ui.blockPointers
@@ -43,7 +45,9 @@ import io.github.grapedjuice.ytmrs.ui.coverSwipe
 import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsAhead
 import io.github.grapedjuice.ytmrs.ui.rememberSongLyrics
+import io.github.grapedjuice.ytmrs.ui.windowWidth
 import kotlin.math.roundToInt
 
 /**
@@ -82,6 +86,7 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
             }.glassSource(under),
         )
         val song = rememberSongLyrics(ui, queue, up = awake)
+        if (awake) LyricsAhead(song, windowWidth())
         val lyr = ui.lyr
         GlassOver(under) { Column(
             Modifier.fillMaxSize()
@@ -159,21 +164,32 @@ internal fun NowPlayingLayer(ui: Ui, state: PlayerState, queue: QueueView, geo: 
             }
         } }
         // The Lyrics screen crossfades over the player; the cover flies to its corner (CoverStage).
-        val lyricsShown by remember { derivedStateOf { lyr.value > 0.01f } }
-        if (lyricsShown) {
-            val up by remember { derivedStateOf { p.value > 0.97f } }
-            Box(
+        LyricsOver(
+            ui.lyricsFade,
+            layer = {
                 Modifier.fillMaxSize()
                     .graphicsLayer {
                         translationY = geo.top
                         alpha = partsAlpha(p.value) * lyr.value.coerceIn(0f, 1f)
                     }
-                    .then(if (ui.lyricsOpen) Modifier.blockPointers() else Modifier),
-            ) {
-                GlassOver(under) { LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && up) }
-            }
+                    .then(if (ui.lyricsOpen) Modifier.blockPointers() else Modifier)
+            },
+        ) {
+            val up by remember { derivedStateOf { p.value > 0.97f } }
+            GlassOver(under) { LyricsScreen(ui, state, queue, song, shown = ui.lyricsOpen && up) }
         }
     }
+}
+
+/**
+ * Where the Lyrics screen is: there from the moment it is asked for, so that all its lines are composed and laid out
+ * while it can't be seen yet and none of that holds up the fade, and until it has faded out. [layer] is asked only
+ * while it is there.
+ */
+@Composable
+internal fun LyricsOver(fade: LyricsFade, layer: @Composable () -> Modifier, content: @Composable () -> Unit) {
+    val there by remember(fade) { derivedStateOf { fade.isOpen || fade.amount.value > UNSEEN } }
+    if (there) Box(layer()) { content() }
 }
 
 /** The room the cover always has around it, over and under together. */

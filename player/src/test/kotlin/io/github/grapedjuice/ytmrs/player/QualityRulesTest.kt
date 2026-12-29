@@ -5,6 +5,7 @@ import io.github.grapedjuice.ytmrs.innertube.PlayerApi
 import io.github.grapedjuice.ytmrs.innertube.Want
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -36,6 +37,14 @@ class QualityRulesTest {
         assertEquals(774, PlayerApi.itagsFor(QualityRules.want(Quality.High)).first())
         assertEquals(250, PlayerApi.itagsFor(QualityRules.want(Quality.Saver)).first())
         assertEquals(251, PlayerApi.itagsFor(QualityRules.want(Quality.Standard)).first())
+    }
+
+    @Test
+    fun untilAQualityIsPickedAPremiumAccountGetsHigh() {
+        assertEquals(Quality.High, QualityRules.effective(null, premium = true))
+        // Free, signed out or not known yet.
+        assertEquals(Quality.Standard, QualityRules.effective(null, premium = false))
+        for (q in Quality.entries) for (premium in listOf(false, true)) assertEquals(q, QualityRules.effective(q, premium))
     }
 
     @Test
@@ -79,5 +88,62 @@ class QualityRulesTest {
         assertNull(Offline.waitingText(0))
         assertEquals(R.string.download_waiting_wifi, Offline.waitingText(Requirements.NETWORK_UNMETERED))
         assertEquals(R.string.download_waiting_network, Offline.waitingText(Requirements.NETWORK))
+    }
+
+    @Test
+    fun nothingPickedIsAskedInHighUnlessTheAccountCantHaveIt() {
+        assertEquals(Quality.High, QualityRules.asked(null, mayHavePremium = true))
+        assertEquals(Quality.Standard, QualityRules.asked(null, mayHavePremium = false))
+        assertEquals(Quality.Standard, QualityRules.asked(Quality.High, mayHavePremium = false))
+        assertEquals(Quality.High, QualityRules.asked(Quality.High, mayHavePremium = true))
+        for (q in listOf(Quality.Standard, Quality.Saver)) for (may in listOf(false, true)) assertEquals(q, QualityRules.asked(q, may))
+    }
+
+    @Test
+    fun aVpnOverWiFiOrACableIsNotMobileData() {
+        fun mobile(vpn: Boolean, wifi: Boolean = false, ethernet: Boolean = false, cellular: Boolean = false, under: Boolean = true) =
+            QualityRules.mobileData(metered = true, vpn = vpn, wifi = wifi, ethernet = ethernet, cellular = cellular) { under }
+        assertFalse(mobile(vpn = true, wifi = true))
+        assertFalse(mobile(vpn = true, ethernet = true))
+        assertTrue(mobile(vpn = true, cellular = true))
+        assertTrue(mobile(vpn = true, wifi = true, cellular = true))
+        assertTrue(mobile(vpn = true))
+        // A Wi-Fi marked metered, a phone's hotspot say.
+        assertTrue(mobile(vpn = false, wifi = true))
+        assertFalse(QualityRules.mobileData(metered = false, vpn = false, wifi = false, ethernet = false, cellular = true) { false })
+        // A metered Wi-Fi or cable under the VPN, or none found.
+        assertTrue(mobile(vpn = true, wifi = true, under = false))
+        assertTrue(mobile(vpn = true, ethernet = true, under = false))
+    }
+
+    @Test
+    fun onlyAnUnmeteredWiFiOrCableThatIsNoVpnCountsUnderOne() {
+        fun base(vpn: Boolean = false, wifi: Boolean = false, ethernet: Boolean = false, notMetered: Boolean = true) =
+            QualityRules.unmeteredBase(vpn = vpn, wifi = wifi, ethernet = ethernet, notMetered = notMetered)
+        assertTrue(base(wifi = true))
+        assertTrue(base(ethernet = true))
+        assertFalse(base(wifi = true, notMetered = false))
+        assertFalse(base(ethernet = true, notMetered = false))
+        assertFalse(base(vpn = true, wifi = true))
+        // Mobile data.
+        assertFalse(base())
+    }
+
+    @Test
+    fun theNetworkUnderneathIsLookedForOnlyForAVpn() {
+        val look: () -> Boolean = { error("not to be asked") }
+        assertFalse(QualityRules.mobileData(metered = false, vpn = true, wifi = true, ethernet = false, cellular = false, look))
+        assertTrue(QualityRules.mobileData(metered = true, vpn = false, wifi = true, ethernet = false, cellular = false, look))
+        assertTrue(QualityRules.mobileData(metered = true, vpn = true, wifi = false, ethernet = false, cellular = true, look))
+    }
+
+    @Test
+    fun aSavedNoRulesPremiumOutUnlessSaidByHand() {
+        assertTrue(QualityRules.mayHavePremium(notRuledOut = true, byHand = false, saved = null))
+        assertTrue(QualityRules.mayHavePremium(notRuledOut = true, byHand = false, saved = true))
+        assertFalse(QualityRules.mayHavePremium(notRuledOut = true, byHand = false, saved = false))
+        assertTrue(QualityRules.mayHavePremium(notRuledOut = true, byHand = true, saved = false))
+        // Signed out, or this launch's check said no.
+        assertFalse(QualityRules.mayHavePremium(notRuledOut = false, byHand = false, saved = true))
     }
 }

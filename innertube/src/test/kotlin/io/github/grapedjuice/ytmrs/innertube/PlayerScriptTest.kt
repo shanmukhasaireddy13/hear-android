@@ -165,7 +165,11 @@ class PlayerScriptTest {
         // After it, the version is checked; one the solver has kept is not downloaded again.
         solver.preparedSts = 20788
         now = PlayerScript.CHECK_EVERY_MS + 1
+        assertTrue(scripts.stale)
         assertEquals(PlayerScript.Player("05692067", 20788), scripts.current())
+        assertEquals(2, http.requests.size, "a prepared player is used at once")
+        scripts.warm()
+        assertFalse(scripts.stale)
         assertEquals(3, http.requests.size)
         assertEquals(1, solver.prepares.size)
     }
@@ -188,6 +192,24 @@ class PlayerScriptTest {
         assertEquals(Solved("cba", null), scripts.solve(player, "abc", null))
         assertEquals(2, solver.prepares.size)
         assertEquals(player, scripts.current())
+    }
+
+    @Test
+    fun aLateSolveWithTheOldPlayerDoesNotThrowAwayAFreshOne() = runBlocking {
+        val http = FakeHttp { req ->
+            if (req.url.toString() == PlayerScript.IFRAME_API) 200 to fixture("iframe_api.js") else 200 to fixture("player_script.js")
+        }
+        val solver = FakeSolver()
+        val scripts = PlayerScript(http.client, solver) { 0L }
+        val old = scripts.current()
+        solver.gone = true
+        scripts.solve(old, "abc", null)
+        assertEquals(2, solver.prepares.size)
+        // Still holding the old one, and told its files are gone: the fresh one stays.
+        solver.gone = true
+        assertFailsWith<NotPrepared> { scripts.solve(old, "abc", null) }
+        assertTrue(scripts.ready)
+        assertEquals(2, solver.prepares.size)
     }
 
     @Test
@@ -215,6 +237,55 @@ class PlayerScriptTest {
         assertEquals(asked, http.requests.size)
         now = PlayerScript.RETRY_AFTER_MS + 1
         assertEquals(20788, failing.current().sts)
+    }
+
+    @Test
+    fun aPhoneStartedOfflineAsksForTheVersionAgainSoon() = runBlocking {
+        var now = 0L
+        var offline = true
+        val http = FakeHttp { req ->
+            when {
+                offline -> 500 to ""
+                req.url.toString() == PlayerScript.IFRAME_API -> 200 to fixture("iframe_api.js")
+                else -> 200 to fixture("player_script.js")
+            }
+        }
+        val scripts = PlayerScript(http.client, FakeSolver()) { now }
+        assertFailsWith<IOException> { scripts.current() }
+        offline = false
+        now = PlayerScript.VERSION_RETRY_MS - 1
+        assertFailsWith<IOException> { scripts.current() }
+        assertEquals(1, http.requests.size)
+        now = PlayerScript.VERSION_RETRY_MS + 1
+        assertEquals(20788, scripts.current().sts)
+    }
+
+    @Test
+    fun aCheckThatFailsKeepsThePlayerThereIsForTenMinutes() = runBlocking {
+        var now = 0L
+        var offline = false
+        val http = FakeHttp { req ->
+            when {
+                offline -> 500 to ""
+                req.url.toString() == PlayerScript.IFRAME_API -> 200 to fixture("iframe_api.js")
+                else -> 200 to fixture("player_script.js")
+            }
+        }
+        val scripts = PlayerScript(http.client, FakeSolver()) { now }
+        val player = scripts.current()
+        offline = true
+        now = PlayerScript.CHECK_EVERY_MS + 1
+        scripts.warm()
+        assertEquals(player, scripts.current())
+        val asked = http.requests.size
+        now += PlayerScript.RETRY_AFTER_MS - 1
+        scripts.warm()
+        assertEquals(player, scripts.current())
+        assertEquals(asked, http.requests.size)
+        now += 2
+        scripts.warm()
+        assertEquals(player, scripts.current())
+        assertEquals(asked + 1, http.requests.size)
     }
 
     @Test

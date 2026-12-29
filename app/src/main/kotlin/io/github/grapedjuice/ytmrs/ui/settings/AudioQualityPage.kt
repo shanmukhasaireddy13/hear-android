@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.player.Normalization
 import io.github.grapedjuice.ytmrs.player.Quality
+import io.github.grapedjuice.ytmrs.ui.AccountState
 import io.github.grapedjuice.ytmrs.ui.AppModel
 import io.github.grapedjuice.ytmrs.ui.Choice
 import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
@@ -45,6 +46,8 @@ private fun AudioQualityPage(model: AppModel) {
     val quality by prefs.quality.collectAsState()
     val mobile by prefs.mobileQuality.collectAsState()
     val norm by prefs.normalization.collectAsState()
+    val musicPremium by prefs.musicPremium.collectAsState()
+    val account by model.account.state.collectAsState()
     val labels = QUALITY_ORDER.map { it to qualityLabel(it) }.toMap()
     Column {
         Group(stringResource(R.string.grp_sound)) {
@@ -52,6 +55,10 @@ private fun AudioQualityPage(model: AppModel) {
                 Segmented(QUALITY_ORDER.map { qualityLabel(it) }, QUALITY_ORDER.indexOf(quality)) { prefs.setQuality(QUALITY_ORDER[it]) }
             }
             Divider()
+            if (account is AccountState.SignedIn) {
+                Toggle(stringResource(R.string.music_premium), stringResource(R.string.music_premium_detail), musicPremium) { prefs.setMusicPremium(it) }
+                Divider()
+            }
             NavRow(Icons.Sliders, stringResource(R.string.audio_quality_mobile), mobile?.let { qualityLabel(it) } ?: stringResource(R.string.quality_same_as_wifi)) {
                 val options = listOf<Quality?>(null) + QUALITY_ORDER
                 ui.openChoice(

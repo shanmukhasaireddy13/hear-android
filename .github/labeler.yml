@@ -1,0 +1,141 @@
+# Area labels the PR labeler adds from the files a pull request touches.
+# Shared files support several areas, so they don't trigger a label by themselves.
+# The coverage check reads the hub paths below.
+# hub: app/src/main/AndroidManifest.xml
+# hub: */src/main/res/values/strings*.xml
+# Dependency bumps and new languages touch the build files, so they aren't "packaging".
+# hub: build.gradle.kts
+# hub: settings.gradle.kts
+# hub: */build.gradle.kts
+# hub: gradle/**
+# hub: app/src/main/kotlin/**/ytmrs/MainActivity.kt
+# hub: app/src/main/kotlin/**/ytmrs/YtmApp.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/AppEffects.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/AppModel.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/AppScreen.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/Components.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/ContentPrefs.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/Icons.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/Keys.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/LocalNetwork.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/Nav.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/PageData.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/ShareFiles.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/SongMenu.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/Ui.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/UiCards.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/UiLinks.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/UiPlay.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/settings/AboutPage.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/settings/ContentPage.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/settings/LicensesPage.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/settings/Notices.kt
+# hub: app/src/main/kotlin/**/ytmrs/ui/settings/Settings*.kt
+# hub: innertube/src/main/kotlin/**/innertube/Credits.kt
+# hub: innertube/src/main/kotlin/**/innertube/Http.kt
+# hub: innertube/src/main/kotlin/**/innertube/InnerTube.kt
+# hub: innertube/src/main/kotlin/**/innertube/JsonNav.kt
+# hub: innertube/src/main/kotlin/**/innertube/Model.kt
+# hub: innertube/src/main/kotlin/**/innertube/PageParse.kt
+# hub: innertube/src/main/kotlin/**/innertube/Pages.kt
+# hub: innertube/src/main/kotlin/**/innertube/Parse.kt
+# hub: innertube/src/main/kotlin/**/innertube/ShownText.kt
+# hub: innertube/src/main/kotlin/**/innertube/TitleClean.kt
+# hub: innertube/src/main/kotlin/**/innertube/TrackJson.kt
+# hub: innertube/src/main/kotlin/**/innertube/YtLocale.kt
+# hub: player/src/main/kotlin/**/player/Keystore.kt
+# hub: player/src/main/kotlin/**/player/LocalNetworkAccess.kt
+# hub: player/src/main/kotlin/**/player/PlaybackPrefs.kt
+# hub: player/src/main/kotlin/**/player/SettingsKinds.kt
+# hub: player/src/main/kotlin/**/player/YtmServices.kt
+
+# Any translated file. A language also changes build files and at times some code.
+"area: translations":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "*/src/main/res/values-{[a-z][a-z],[abd-z][a-z][a-z],c[b-z][a-z],ca[a-qs-z]}{,-r[A-Z][A-Z],-r[0-9][0-9][0-9]}/**"
+          - "*/src/main/res/values-b+?*/**"
+
+"area: playback":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "{cast,solver}/src/*/{kotlin,cpp,assets,resources}/**"
+          - "**/{innertube,player}/sources/**"
+          - "**/innertube/{HighQuality,InnerTubeSongs,SongPairs,PlayReport,PlayerApi,PlayerScript,ServerQueue,SongMatch,SponsorBlock,StreamResolver}*.kt"
+          - "**/player/{AbRepeat,AbRules,Audio,ButtonOrder,ExternalStream,KeptOrAsked,BotCheck,Car,Cast,ChunkedDataSource,ControllerAccess,CoverUris,Crossfade,Eq,ExternalAudio,Fade,FailedSongs,SwapNews}*.kt"
+          - "**/player/{GapPart,PartRules,Ranges,Seek,HeadphoneCurves,HiddenSkip,Jumps,KeptAnswers,KeptSongs,LastQueue,Limiter,MediaItems,NetworkWait,Night,Notification}*.kt"
+          - "**/player/{Outputs,OutsideStarts,PartSkips,PartVolume,PauseFader,PlayerController,Playing,PlayReporter,PlugResume,PremiumQuality}*.kt"
+          - "**/player/Playback!(Prefs*).kt"
+          - "player/src/main/{AndroidManifest.xml,res/xml/automotive_app_desc.xml}"
+          - "**/player/{Quality,Queue,QuickSound,RadioRefill,RadioRules,RefusedPartway,ResolvingMediaSource,Resume,Reverb,SavedPremium,SessionButtons,ShuffleRules}*.kt"
+          - "**/player/{SleepFade,SleepTimer,Song,Sound,SpokenNames,StaleReplace,StaleStreams,Stereo,StreamHandoff,SwapPlayer,Tempo,Voice}*.kt"
+          - "**/ytmrs/CoverProvider*.kt"
+          - "**/ytmrs/{ui,screens}/{OutputSwitcher,PlayOnSheet,PlayOnSpeakers,QueueTime,RepeatSheet,SleepSheet,SoundControls,SoundLabel,Speed,UpNext,Volume}*.kt"
+          - "**/ui/np/{SongJump,Sound}*.kt"
+          - "**/ui/settings/{AudioQuality,BetweenSongs,Equalizer,Headphones,MusicOnly,NotificationButtons,OutputSounds,OwnPresets}*.kt"
+          - "**/ui/settings/{PlayedSongs,Playback,SongSounds,Sources,Speed,Unplug}*.kt"
+
+"area: interface":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/ui/{glass,home,material,np,steps}/**"
+          - "**/widget/**"
+          - "**/innertube/InnerTubeComments*.kt"
+          - "**/player/ShortsShelf*.kt"
+          - "**/ytmrs/{CoverFallback,FastScreen}*.kt"
+          - "**/ytmrs/{ui,screens}/{AmbientTint,Avatar,Back,BarIcons,BrowsePages,Cover,DockFade,EasedShadow,EmptyPage,EqMotion,FastScroll,FitLine,FlyLayer}*.kt"
+          - "**/ytmrs/{ui,screens}/{Flight,Gestures,GoToPlaying,Home,InfoSheets,LinkLine,Look,Menu,MiniPlayer,MoodCovers,MoodRules,Motion,NavPill,OpenAmount}*.kt"
+          - "**/ytmrs/{ui,screens}/{PageBackdrop,PageChrome,PageContent,PageFade,PageHost,PageParts,Palette,Press,Sheet,Shortcut,Sideways,Skeletons,SwipeRow}*.kt"
+          - "**/ytmrs/{ui,screens}/{ThemeSpec,Toasts,Tokens,TopPull}*.kt"
+          - "**/ui/settings/{AboveKeyboard,AppearanceGroups,CommunityThemesPage,HomeSectionsPage,MotionPage,ThemePage}*.kt"
+          - "app/src/main/res/{layout,values,values-night,xml}/{styles_widget,widget_}*"
+          - "app/src/main/res/values/{colors,themes}.xml"
+
+"area: library":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/{transfer,releases}/**"
+          - "**/ui/stats/**"
+          - "**/*{Backup,History,Offline,Playlist,Upload}*.kt"
+          - "**/{,LyricsFor,On,Smart,Ui}Download*.kt"
+          - "**/{AppLibrary,Library,LocalLibrary,RemoteLibrary,RestorePlaces}*.kt"
+          - "**/innertube/{InnerTubePodcasts,Like,Podcasts}*.kt"
+          - "**/player/{Hidden,Insights,ListPrefs,Listen,Recap}{,Test}.kt"
+          - "**/player/{ListenLog,ListenMeter,ListenPart,ListenStats,Listening,Play,PlayLog,PlayRules}{,Test}.kt"
+          - "**/ytmrs/{ui,screens}/{Arrivals,Artist,Collection,ContentFilter,FollowedReleases,Fuzzy,ImportPage,Likes,List,OnPhone,Search,SongPicks,UiHidden}*.kt"
+          - "**/ui/settings/{BackupGroup,HiddenPage,ReleasesGroup,StoragePage}*.kt"
+
+"area: lyrics":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*Lyrics*.kt"
+          - "**/ui/SteadyPlace*.kt"
+          - "**/ui/lyrics/**"
+          - "**/innertube/Translator*.kt"
+          - "**/fixtures/lyrics*"
+
+"area: integrations":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "{jam,link}/src/*/{kotlin,resources}/**"
+          - "**/ytmrs/**/{discord,elsewhere,jam,link,recognize,scrobble}/**"
+          - "app/src/main/cpp/discord*"
+          - "**/*{Computer,Discord,Jam,Scrobble}*.kt"
+          - "**/ytmrs/SignIn*.kt"
+          - "**/innertube/{Account,YtLinks}*.kt"
+          - "**/player/{OtherAudio,RemotePlayer,SecretVault,SessionVault}*.kt"
+          - "**/ytmrs/ui/{Account,Connections,LinkIntent,Links,ShareLinks,UiShare}*.kt"
+          - "**/ui/settings/{AccountPage,ConnectionsPage}*.kt"
+
+"area: packaging":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/innertube/update/**"
+          - "**/Update*.kt"
+          - "**/*.pro"
+          - "{.github/workflows/release.yml,gradle.properties,scripts/check-apk-abi.py}"
+
+# A feature that also updates the README is still a feature.
+documentation:
+  - changed-files:
+      - all-globs-to-all-files: ["{docs/**,*.md}"]

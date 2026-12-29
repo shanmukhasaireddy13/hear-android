@@ -31,6 +31,9 @@ enum class LyricsProvider(
 
     /** The original's, timed for a slowed or sped up version. */
     OriginalRetimed("original-retimed", LyricsSync.Line),
+
+    /** Last of the timed ones: for a slowed or sped up version these can be the original's times. */
+    YoutubeSynced("yt-synced", LyricsSync.Line),
     UnisonPlain("unison-plain", LyricsSync.None),
     LrclibPlain("lrclib-plain", LyricsSync.None),
     NeteasePlain("netease-plain", LyricsSync.None),
@@ -45,6 +48,9 @@ enum class LyricsProvider(
 
     /** A file from the phone: never asked for, and not in the order of sources. */
     val local: Boolean get() = this == LocalSynced || this == LocalPlain
+
+    /** Word-timed lyrics that go syllable by syllable. */
+    val syllable: Boolean get() = this == BetterRich || this == UnisonRich || this == BiniRich
 
     /** NetEase is only asked while one of these is on; they start off. */
     val netease: Boolean get() = this == NeteaseWord || this == NeteaseSynced || this == NeteasePlain
@@ -138,13 +144,23 @@ data class KeptLyrics(
     val set: LyricsSet,
     val version: Int,
 ) {
-    /** Whether they can still be shown at [now]. */
-    fun good(now: Long): Boolean =
-        version == VERSION && now - saved < if (set.sources.isEmpty()) NONE_S else FOUND_S
+    /** Whether nobody has to be asked again at [now]. [shown]: which of a song's lyrics are on screen. */
+    fun good(now: Long, shown: (String, LyricsSet) -> Lyrics? = { _, set -> set.best }): Boolean = young(now) && current(shown)
+
+    /** Whether they can still be shown at [now]: those of an older version too, until there is something newer. */
+    fun young(now: Long): Boolean = version in 1..VERSION && now - saved < if (set.sources.isEmpty()) NONE_S else FOUND_S
+
+    /**
+     * Version 1 is from before YouTube Music's own lyrics came with times, and while some LRC was
+     * misread. Only a song that shows words timed in another format is spared a new look, to go
+     * easy on the lyrics services.
+     */
+    private fun current(shown: (String, LyricsSet) -> Lyrics?): Boolean = version == VERSION ||
+        version == 1 && shown(videoId, set).let { it != null && it.sync == LyricsSync.Word && it.provider != LyricsProvider.UnisonWord }
 
     companion object {
-        /** Goes up when what is kept changes, so older ones are fetched anew. */
-        const val VERSION = 1
+        /** Goes up when what is kept changes, so older ones are fetched anew (see [current]). */
+        const val VERSION = 2
 
         /** Found lyrics: 28 days. Some sources' may not be kept for 30. */
         const val FOUND_S = 28L * 24 * 3600

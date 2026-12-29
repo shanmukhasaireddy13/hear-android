@@ -139,10 +139,13 @@ private fun LikeRow(ui: Ui, track: Track) {
 @Composable
 private fun DownloadMenuItem(ui: Ui, track: Track) {
     val downloads by ui.offline.states.collectAsState()
-    val dl = downloads[track.id]
+    val entries by ui.offline.index.entries.collectAsState()
+    // A music video kept as its song is downloaded under the video's id, and the song is what plays.
+    val kept = if (track.id in downloads) track else entries.firstOrNull { it.song?.id == track.id }?.track ?: track
+    val dl = downloads[kept.id]
     when {
-        dl == null -> MenuItem(Icons.Download, stringResource(R.string.download)) { ui.closeSheet(); ui.download(listOf(track)) }
-        dl.status == DownloadStatus.Done -> MenuItem(Icons.CircleCheck, stringResource(R.string.remove_download)) { ui.closeSheet(); ui.removeDownload(track) }
+        dl == null -> MenuItem(Icons.Download, stringResource(R.string.download)) { ui.closeSheet(); ui.download(listOf(kept)) }
+        dl.status == DownloadStatus.Done -> MenuItem(Icons.CircleCheck, stringResource(R.string.remove_download)) { ui.closeSheet(); ui.removeDownload(kept) }
         else -> {
             val label = when (dl.status) {
                 DownloadStatus.Downloading -> stringResource(R.string.downloading_percent, (dl.fraction * 100).roundToInt())
@@ -150,9 +153,9 @@ private fun DownloadMenuItem(ui: Ui, track: Track) {
                 else -> stringResource(R.string.download_queued)
             }
             if (dl.status == DownloadStatus.Failed) {
-                MenuItem(Icons.Download, label) { ui.closeSheet(); ui.download(listOf(track)) }
+                MenuItem(Icons.Download, label) { ui.closeSheet(); ui.download(listOf(kept)) }
             } else {
-                MenuItem(Icons.Download, label, trailing = { DownloadMark(dl, Modifier.size(22.dp)) }) { ui.closeSheet(); ui.removeDownload(track) }
+                MenuItem(Icons.Download, label, trailing = { DownloadMark(dl, Modifier.size(22.dp)) }) { ui.closeSheet(); ui.removeDownload(kept) }
             }
         }
     }

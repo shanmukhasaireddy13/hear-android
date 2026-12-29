@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
@@ -125,6 +126,9 @@ sealed interface LinkNews {
 
     /** [count] of its audio sources are this phone's now, too. */
     data class Sources(override val name: String, val count: Int) : LinkNews
+
+    /** Everything kept the same with it was looked through, as "Sync now" asked. */
+    data class Synced(override val name: String) : LinkNews
 }
 
 /**
@@ -134,6 +138,7 @@ sealed interface LinkNews {
  * for as long when something is started outside the app while a computer is picked ([reach]).
  * While a computer shows and controls what the phone plays, it stays up for as long as Android
  * leaves the app its network: while music plays, and about ten minutes after it was paused.
+ * It stays up too while the picked computer's media card is held ([cardUp]).
  * Otherwise nothing runs: no search, no socket, no network watch. Lives in the services,
  * outliving the screen; everything here runs on the main thread, and the work of a connection
  * off it.
@@ -142,6 +147,8 @@ class LinkSession internal constructor(
     context: Context,
     vault: Credentials,
     private val version: String,
+    /** Keep listening history ([io.github.grapedjuice.ytmrs.player.Listening.keep]). */
+    history: StateFlow<Boolean>,
     /** What syncs, given what to tell when sources came: how many. */
     kinds: ((Int) -> Unit) -> List<LinkKind>,
 ) {
@@ -171,6 +178,19 @@ class LinkSession internal constructor(
     private val _news = MutableSharedFlow<LinkNews>(extraBufferCapacity = 8)
     val news: SharedFlow<LinkNews> = _news.asSharedFlow()
     private val syncing = LinkSyncing(scope, disk, store, kinds) { name, count -> _news.tryEmit(LinkNews.Sources(name, count)) }
+
+    init {
+        // The value there is now is what the first session starts with. One read or switched
+        // later may come after it: what a session shares is said at its start.
+        scope.launch {
+            history.drop(1).collect {
+                val shared = kept.filter { it.computer.sharePlays }
+                if (shared.isEmpty()) return@collect
+                shared.forEach { lines[it.computer.id]?.restart() }
+                follow()
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ when it is up
 
@@ -229,6 +249,15 @@ class LinkSession internal constructor(
         }
     }
 
+    /** Looks through everything that syncs now and tells the computers, so that whatever either is missing goes over. */
+    fun syncNow() {
+        scope.launch {
+            syncing.syncNow()
+            // What was done is said for each computer it was done with.
+            for (c in _now.value.computers.filter { it.on }) _news.tryEmit(LinkNews.Synced(c.computer.name))
+        }
+    }
+
     /** Reads what is kept, once. When the Keystore fails, the next time in view tries again. */
     private suspend fun read() = reading.withLock {
         if (read || !available) return@withLock
@@ -266,13 +295,25 @@ class LinkSession internal constructor(
         }
     }
 
+    /**
+     * The picked computer's media card is to work with the app away, so the connection stays for
+     * it. How long that is, is [CardHold]'s to say. Main thread.
+     */
+    internal var cardUp = false
+        set(v) {
+            if (field == v) return
+            field = v
+            follow()
+        }
+
     /** Starts and ends what the moment asks for. */
     private fun follow() {
-        val held = _now.value.computers.any { it.watches } && controls?.up == true
+        val now = _now.value
+        val held = (now.computers.any { it.watches } && controls?.up == true) || (cardUp && now.picked != null)
         val wanted = (awake || held) && kept.isNotEmpty()
         if (wanted != watching) watchNetworks(wanted)
         // What is changed here is noted even while the app is away: its time counts.
-        syncing.follow(kept.flatMapTo(HashSet()) { syncing.offers(it.computer.shareSources) })
+        syncing.follow(kept.flatMapTo(HashSet()) { syncing.offers(it.computer) })
         for (id in lines.keys - kept.map { it.computer.id }.toSet()) lines.remove(id)?.follow(null)
         val network = networks.lastOrNull()
         for (k in kept) {
@@ -359,7 +400,9 @@ class LinkSession internal constructor(
         fun at() = found.value.firstOrNull { it.id == id }?.addresses ?: addresses
         val paired: Paired = reaching { LinkPairing.pair(sockets(network), { ordered(network, at(), last = null) }, phoneId(), phoneName(), code) }
         Log.i(TAG, "link: paired with a computer")
-        val computer = Computer(paired.id, paired.name, (listOfNotNull(paired.address) + at()).distinct(), System.currentTimeMillis(), kept.firstOrNull { it.computer.id == paired.id }?.computer?.shareSources ?: false)
+        val was = kept.firstOrNull { it.computer.id == paired.id }?.computer
+        // Paired anew: what was switched on for it stays, and when it was shared since starts over.
+        val computer = Computer(paired.id, paired.name, (listOfNotNull(paired.address) + at()).distinct(), System.currentTimeMillis(), was?.shareSources ?: false, 0, was?.sharePlays ?: false, 0, was?.shareSettings ?: false, 0)
         // Paired it is, even if whoever asked is gone by now.
         val saved = withContext(NonCancellable) { keep(kept.filter { it.computer.id != paired.id } + Kept(computer, paired.key)) }
         // Paired again, its old connection was made with the old key.
@@ -384,7 +427,13 @@ class LinkSession internal constructor(
 
     /** When things changed is only kept for as long as there is a computer they are the same with. */
     private suspend fun forgetTimes() {
-        if (kept.isEmpty()) syncing.forget() else if (kept.none { it.computer.shareSources }) syncing.forgetSecrets()
+        if (kept.isEmpty()) {
+            syncing.forget()
+        } else {
+            if (kept.none { it.computer.shareSources }) syncing.unshared(setOf(LinkCaps.SOURCES))
+            if (kept.none { it.computer.sharePlays }) syncing.unshared(setOf(LinkCaps.PLAYS))
+            if (kept.none { it.computer.shareSettings }) syncing.unshared(setOf(LinkCaps.SETTINGS))
+        }
     }
 
     /** Shares this phone's sources with the computer [id], or stops to. What was sent stays there. */
@@ -392,6 +441,28 @@ class LinkSession internal constructor(
         val now = kept.firstOrNull { it.computer.id == id }?.computer ?: return
         if (now.shareSources == on) return
         edit(id) { it.copy(shareSources = on, sourcesSince = 0) }
+        // Each session says at its start what is shared in it.
+        lines[id]?.restart()
+        follow()
+        if (!on) scope.launch { forgetTimes() }
+    }
+
+    /** Shares this phone's listening history with the computer [id], or stops to. What was sent stays there. */
+    fun sharePlays(id: String, on: Boolean) {
+        val now = kept.firstOrNull { it.computer.id == id }?.computer ?: return
+        if (now.sharePlays == on) return
+        edit(id) { it.copy(sharePlays = on, playsSince = 0) }
+        // Each session says at its start what is shared in it.
+        lines[id]?.restart()
+        follow()
+        if (!on) scope.launch { forgetTimes() }
+    }
+
+    /** Keeps how songs play, and what lists show, the same as on the computer [id], or stops to. */
+    fun shareSettings(id: String, on: Boolean) {
+        val now = kept.firstOrNull { it.computer.id == id }?.computer ?: return
+        if (now.shareSettings == on) return
+        edit(id) { it.copy(shareSettings = on, settingsSince = 0) }
         // Each session says at its start what is shared in it.
         lines[id]?.restart()
         follow()
@@ -788,7 +859,7 @@ class LinkSession internal constructor(
         /** Connects to it at one of [addresses]: they are kept, the one that worked first. */
         private suspend fun open(on: Network, addresses: List<LinkAddress>): LinkConnection {
             val k = kept.firstOrNull { it.computer.id == id } ?: throw LinkException(LinkFail.Unreachable)
-            offered = LinkCaps.FEATURES + syncing.offers(k.computer.shareSources)
+            offered = LinkCaps.FEATURES + syncing.offers(k.computer)
             val hello = LinkHello("mobile", version, phoneName(), System.currentTimeMillis(), offered)
             val at = ordered(on, addresses, k.computer.addresses.firstOrNull())
             val c = reaching { LinkConnection.open(sockets(on), at, phoneId(), Paired(id, k.computer.name, k.key), LinkConnection.Timing(clock = SystemClock::elapsedRealtime), hello) }
@@ -805,7 +876,7 @@ class LinkSession internal constructor(
             followPicked()
             val now = System.currentTimeMillis()
             val computer = k.computer.met(c.hello.caps, both, now)
-            edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name), sourcesSince = computer.sourcesSince) }
+            edit(id) { it.copy(name = LinkWire.name(c.hello.name, it.name), sourcesSince = computer.sourcesSince, playsSince = computer.playsSince, settingsSince = computer.settingsSince) }
             val a = if (LinkCaps.CONTROL in both) LinkAnswers(SystemClock::elapsedRealtime, { controls }, place) { c.send(it) } else null
             val r = LinkRemote(
                 this, SystemClock::elapsedRealtime, jumps = (state?.remote?.jumps ?: 0) + 1, out = { c.send(it) }, computer = id, controls = a != null,

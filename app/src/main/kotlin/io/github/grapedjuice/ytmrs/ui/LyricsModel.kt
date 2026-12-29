@@ -10,9 +10,11 @@ import io.github.grapedjuice.ytmrs.innertube.LineExtras
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsClient
 import io.github.grapedjuice.ytmrs.innertube.LyricsFile
+import io.github.grapedjuice.ytmrs.innertube.LyricsParse
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
 import io.github.grapedjuice.ytmrs.innertube.LyricsSet
 import io.github.grapedjuice.ytmrs.innertube.LyricsSources
+import io.github.grapedjuice.ytmrs.innertube.LyricsSync
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Translator
 import io.github.grapedjuice.ytmrs.lyricsAccess
@@ -120,7 +122,7 @@ data class SongLyricsPrefs(val anyOffsetMs: Int = 0, val source: LyricsProvider?
  */
 class LyricsModel(private val context: Context, api: InnerTube, private val scope: CoroutineScope) {
     private val disk = Dispatchers.IO.limitedParallelism(1)
-    private val diskCache = DiskLyricsCache({ File(context.cacheDir, "lyrics") })
+    private val diskCache = DiskLyricsCache({ File(context.cacheDir, "lyrics") }, shown = { id, set -> pick(set, id) })
     private val own = OwnLyrics({ File(context.filesDir, "lyrics") })
     private val _sources = MutableStateFlow(LyricsSources.DEFAULT)
 
@@ -227,6 +229,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
             s.load.value = Load.Ready(it)
             return
         }
+        // What an older version of the app kept shows until there is something newer.
+        val old = withContext(disk) { diskCache.older(track.id) }
+        if (old != null && s.load.value !is Load.Ready) s.load.value = Load.Ready(old.copy(incomplete = true))
         settled()
         if (s.job?.isActive == true) return
         s.askedAt = SystemClock.elapsedRealtime()
@@ -237,7 +242,9 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
                 val set = withContext(Dispatchers.IO) {
                     client.fetch(track, track.duration ?: length()) { part -> if (had == null && isActive) s.load.value = Load.Ready(part) }
                 }
-                Load.Ready(if (set.best == null && had != null) had else set)
+                // With a source missing, the others' can be less than what is shown already.
+                fun timing(of: LyricsSet) = pick(of, track.id)?.sync ?: LyricsSync.None
+                Load.Ready(if (had != null && (set.best == null || set.incomplete && timing(set) < timing(had))) had else set)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -261,7 +268,10 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
         // By the words too: a file or a pick by hand can take the place of a source's lyrics.
         val key = "$videoId|${texts.hashCode()}|$target|${bare.isNotEmpty()}"
         val got = synchronized(machine) { machine[key] } ?: withContext(Dispatchers.IO) {
-            translator.extras(texts, target ?: LyricsOptions.DEFAULT_TARGET, lyrics.language, translate = target != null, romanize = bare.isNotEmpty())
+            // Lines of kanji alone look Chinese; the rest of the song says they are Japanese.
+            val japanese = LyricsParse.japaneseLines(lyrics.language, lyrics.lines.map { it.text })
+            val from = if (bare.isNotEmpty() && bare.all { japanese[it] }) "ja" else lyrics.language
+            translator.extras(texts, target ?: LyricsOptions.DEFAULT_TARGET, from, translate = target != null, romanize = bare.isNotEmpty())
         }.also { r ->
             // Only a whole answer is kept: a failure is asked again next time.
             if (r.whole) synchronized(machine) { machine[key] = r }

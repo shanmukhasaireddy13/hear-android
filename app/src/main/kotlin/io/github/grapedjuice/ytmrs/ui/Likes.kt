@@ -114,15 +114,21 @@ class Likes private constructor(context: Context) : AppLibrary {
         settled += t.id
         set(t.id, on)
         if (on) dislikedOnAccount.update { it - t.id }
+        val asked = account.value
         scope.launch {
             try {
                 writing.withLock { withContext(Dispatchers.IO) { services.api.setLike(t.id, on) } }
+                // Another account's by now: it has its own likes.
+                if (account.value != asked) return@launch
                 _taken.tryEmit(t to on)
+                services.offline.likedIds.put(t.id, on)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                set(t.id, !on)
-                if (wasDisliked) dislikedOnAccount.update { it + t.id }
+                if (account.value == asked) {
+                    set(t.id, !on)
+                    if (wasDisliked) dislikedOnAccount.update { it + t.id }
+                }
                 onError(AppModel.messageFor(e))
             }
         }
@@ -150,15 +156,19 @@ class Likes private constructor(context: Context) : AppLibrary {
         settled += t.id
         if (on) set(t.id, false)
         dislikedOnAccount.update { if (on) it + t.id else it - t.id }
+        val asked = account.value
         scope.launch {
             try {
                 writing.withLock { withContext(Dispatchers.IO) { if (on) services.api.dislike(t.id) else services.api.setLike(t.id, false) } }
+                if ((on || wasLiked) && account.value == asked) services.offline.likedIds.put(t.id, false)
                 saved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                set(t.id, wasLiked)
-                dislikedOnAccount.update { if (wasDisliked) it + t.id else it - t.id }
+                if (account.value == asked) {
+                    set(t.id, wasLiked)
+                    dislikedOnAccount.update { if (wasDisliked) it + t.id else it - t.id }
+                }
                 onError(AppModel.messageFor(e))
             }
         }
@@ -188,14 +198,19 @@ class Likes private constructor(context: Context) : AppLibrary {
     fun accountLists(ids: List<String>) {
         onAccount.update { it + ids }
         listed = true
+        services.offline.likedIds.set(ids)
     }
 
-    /** Signed in, out, or to another channel: its likes are others. */
-    fun accountChanged() {
+    /**
+     * Signed in, out, or to another channel: its likes are others. With [sameAccount] (the saved
+     * session was only read late) the ones kept for offline are still its own.
+     */
+    fun accountChanged(sameAccount: Boolean = false) {
         settled.clear()
         listed = false
         onAccount.value = emptySet()
         dislikedOnAccount.value = emptySet()
+        if (!sameAccount) services.offline.likedIds.clear()
         account.value++
     }
 

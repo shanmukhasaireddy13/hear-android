@@ -85,9 +85,11 @@ class DlnaLinkTest {
         private val inFlight = AtomicInteger()
         val mostAtOnce = AtomicInteger()
 
+        private val accepting: Thread
+
         init {
             renderers += this
-            thread(isDaemon = true) {
+            accepting = thread(isDaemon = true) {
                 while (true) {
                     val socket = try {
                         server.accept()
@@ -186,7 +188,11 @@ class DlnaLinkTest {
             faults.getOrPut(action) { mutableListOf() }.let { synchronized(it) { it += code } }
         }
 
-        fun close() = runCatching { server.close() }
+        fun close() {
+            runCatching { server.close() }
+            // The port can still take a connection until the thread in accept() has left.
+            accepting.join()
+        }
     }
 
     private val fast = DlnaLink.Timing(pollActiveMs = 40, pollIdleMs = 80, failuresBeforeLost = 3, startGraceMs = 8_000, volumeEvery = 1000)

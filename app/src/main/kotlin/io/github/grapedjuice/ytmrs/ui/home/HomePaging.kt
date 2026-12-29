@@ -48,15 +48,17 @@ internal class HomePaging(
     private val _arrival = MutableStateFlow(HomeArrival())
     val arrival: StateFlow<HomeArrival> = _arrival.asStateFlow()
 
+    /** The mood chip whose feed [page] is or will be, or null for Home. Known before that loads. */
+    private val _params = MutableStateFlow<String?>(null)
+    val params: StateFlow<String?> = _params.asStateFlow()
+
     private var job: Job? = null
     private var refreshJob: Job? = null
-
-    /** The mood chip whose feed this is, or null for Home. */
-    private var params: String? = null
 
     /** Nothing is left of the feed (someone else signed in): it shows as loading until [load]. */
     fun clear() {
         stop()
+        _params.value = null
         _page.value = Load.Loading
     }
 
@@ -66,7 +68,7 @@ internal class HomePaging(
      */
     fun load(params: String? = null) {
         stop()
-        this.params = params
+        _params.value = params
         if (_page.value !is Load.Ready || params != null) _page.value = Load.Loading
         job = scope.launch {
             try {
@@ -89,13 +91,13 @@ internal class HomePaging(
      * came is loaded instead. False when nothing is being refreshed.
      */
     fun refresh(showIndicator: Boolean = true): Boolean {
-        if (_page.value is Load.Failed) load(params)
+        if (_page.value is Load.Failed) load(params.value)
         if (_page.value !is Load.Ready) return false
         if (refreshJob?.isActive == true) return true
         if (showIndicator) _refreshing.value = true
         refreshJob = scope.launch {
             try {
-                var now = first(params)
+                var now = first(params.value)
                 var then = HomeMore.Idle
                 try {
                     for (i in 1..PAGES_AT_ONCE) {

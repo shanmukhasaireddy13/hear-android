@@ -33,6 +33,13 @@ object JamRules {
     /** Where a guest opens a song ahead of the host at first: how long songs take to start. */
     const val LOAD_MS = 800L
 
+    /** How far ahead a guest's seek aims at first, and at most: how long seeks take. */
+    const val SEEK_MS = 200L
+    const val MAX_SEEK_LEAD_MS = 4_000L
+
+    /** A guest does not seek toward a playing host this close to the song's end. */
+    const val END_GUARD_MS = 2_000L
+
     /** How often a member checks what to send or follow while the room's song plays or is starting. */
     const val CHECK_MS = 250L
 

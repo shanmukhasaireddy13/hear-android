@@ -93,6 +93,125 @@ class HomePartsTest {
     }
 
     @Test
+    fun theDialHasOneKeyOnEveryFeed() {
+        assertEquals(HomeParts.DIAL to HomeParts.DIAL, parts().single { it.kind == PartKind.Dial }.let { it.key to it.name })
+        assertEquals(HomeParts.DIAL to "Quick picks", parts(main = false).single { it.kind == PartKind.Dial }.let { it.key to it.name })
+        // Another shelf of its title is numbered as ever, and one that is called what the dial goes by has another key.
+        val all = parts(HomeLayout(HomePage(emptyList(), listOf(quick, shelf("Quick picks", "q1"), shelf(HomeParts.DIAL, "d1")), null)), main = false, own = Own())
+        assertEquals(listOf(HomeParts.HERO, HomeParts.DIAL, "Quick picks\n2", "speed_dial\n2"), all.map { it.key })
+    }
+
+    @Test
+    fun anOrderMadeOnHomeMovesAMoodsDial() {
+        val order = listOf(HomeParts.DIAL, HomeParts.HERO, "New releases")
+        for (main in listOf(true, false)) {
+            assertEquals(listOf(PartKind.Dial, PartKind.Hero), HomeParts.shown(parts(main = main), HomeSetup(order = order)).map { it.kind }.take(2))
+        }
+    }
+
+    @Test
+    fun anOrderFromBeforeHasTheDialByItsTitle() {
+        val mood = parts(main = false, own = Own())
+        val old = listOf("Quick picks", HomeParts.HERO, "New releases", "Live", "Covers")
+        assertEquals(listOf(HomeParts.DIAL, HomeParts.HERO, "New releases", "Live", "Covers"), HomeParts.arranged(mood, old).map { it.key })
+        // With the dial's key there, the title means nothing.
+        assertEquals(PartKind.Hero, HomeParts.arranged(mood, listOf("Quick picks", HomeParts.HERO, HomeParts.DIAL))[0].kind)
+        // Something else is moved: the dial keeps its place, and is in the order once.
+        val keys = HomeParts.arranged(mood, old).map { it.key }
+        val next = HomeParts.move(keys, keys, HomeParts.orderOf(mood, old), "Live", 2)
+        assertEquals(listOf(HomeParts.DIAL, HomeParts.HERO, "Live", "New releases", "Covers"), next)
+        assertEquals(next, HomeParts.arranged(mood, next).map { it.key })
+        assertEquals(listOf(HomeParts.HERO, HomeParts.DIAL), HomeParts.move(keys, keys, HomeParts.orderOf(mood, old), HomeParts.DIAL, 1).take(2))
+    }
+
+    private val chart = TopSongs((1..3).map { song("t$it") }.withIndex().toList())
+
+    private fun expected(order: List<String> = emptyList(), vararg hidden: String, main: Boolean = true, dial: String? = "Quick picks", own: Own = Own(), top: TopSongs = TopSongs(), followed: List<Card> = emptyList()) =
+        HomeParts.expected(HomeSetup(hidden.map { it to it }, order), main, dial, own, top, followed)
+
+    @Test
+    fun aLoadingFeedStartsWithTheBigCardsAndTheDial() {
+        val usual = listOf(PartKind.Hero, PartKind.Dial)
+        for (dial in listOf(null, "Quick picks")) {
+            assertEquals(usual, expected(dial = dial))
+            assertEquals(usual, expected(dial = dial, main = false))
+        }
+        // What comes after them is not drawn.
+        assertEquals(usual, expected(own = own, top = chart, followed = listOf(album("x"))))
+        assertEquals(usual, expected(listOf(HomeParts.HERO, HomeParts.DIAL, "New releases")))
+        assertEquals(usual, expected(listOf("gone", "Quick picks"), main = false, dial = null))
+    }
+
+    @Test
+    fun aLoadingFeedIsInTheListenersOrder() {
+        val turned = listOf(PartKind.Dial, PartKind.Hero)
+        val order = listOf(HomeParts.DIAL, HomeParts.HERO)
+        assertEquals(turned, expected(order))
+        assertEquals(turned, expected(order, main = false))
+        assertEquals(turned, expected(order, main = false, dial = null))
+        // Made on a mood's feed, before the dial had one key.
+        assertEquals(turned, expected(listOf("Quick picks", HomeParts.HERO), main = false))
+        // There by the title of another mood's songs, or with a shelf moved up past a dial that never was.
+        assertEquals(turned, expected(listOf("Relaxing songs", HomeParts.HERO), main = false))
+        assertEquals(turned, expected(listOf("New releases", HomeParts.HERO), main = false))
+        // Home then has its dial where it always was; the title is no shelf of its own there.
+        assertEquals(listOf(PartKind.Hero, PartKind.Dial), expected(listOf("Quick picks", HomeParts.HERO)))
+        assertEquals(listOf(PartKind.Hero, PartKind.Dial), expected(listOf("Quick picks", HomeParts.HERO), dial = null))
+    }
+
+    @Test
+    fun aLoadingFeedLeavesOutWhatIsHidden() {
+        assertEquals(listOf(PartKind.Dial, PartKind.Shelf), expected(emptyList(), HomeParts.HERO))
+        assertEquals(listOf(PartKind.Hero, PartKind.Shelf), expected(emptyList(), HomeParts.DIAL))
+        assertEquals(listOf(PartKind.Shelf, PartKind.Shelf), expected(emptyList(), HomeParts.HERO, HomeParts.DIAL))
+        // A mood's songs stay when Home's own dial is hidden; they go by their title.
+        assertEquals(listOf(PartKind.Hero, PartKind.Dial), expected(emptyList(), HomeParts.DIAL, main = false))
+        assertEquals(listOf(PartKind.Hero, PartKind.Shelf), expected(emptyList(), "Quick picks", main = false))
+    }
+
+    @Test
+    fun aLoadingHomeHasRoomForWhatWasMovedUp() {
+        val order = listOf("Mixed for you", HomeParts.FORGOTTEN, HomeParts.DIAL, HomeParts.HERO, "Live")
+        assertEquals(listOf(PartKind.Shelf, PartKind.Dial, PartKind.Hero), expected(order))
+        assertEquals(listOf(PartKind.Shelf, PartKind.Forgotten, PartKind.Dial, PartKind.Hero), expected(order, own = own))
+        // Too few for the row.
+        assertEquals(listOf(PartKind.Shelf, PartKind.Dial, PartKind.Hero), expected(order, own = Own(forgotten = own.forgotten.take(3))))
+        // A mood has none of them.
+        assertEquals(listOf(PartKind.Dial, PartKind.Hero), expected(order, main = false, own = own))
+        assertEquals(listOf(PartKind.Dial, PartKind.Hero), expected(order, "Mixed for you"))
+        val rows = listOf(HomeParts.TOP_SONGS, HomeParts.ARTISTS, HomeParts.FOLLOWED, HomeParts.HERO, HomeParts.DIAL)
+        assertEquals(listOf(PartKind.TopSongs, PartKind.Artists, PartKind.Followed, PartKind.Hero), expected(rows, own = Own(artists = own.artists), top = chart, followed = listOf(album("x"))))
+    }
+
+    @Test
+    fun aSecondShelfOfATitleIsHiddenWithTheFirst() {
+        val order = listOf("Live", "Live\n2", HomeParts.HERO, HomeParts.DIAL)
+        assertEquals(listOf(PartKind.Shelf, PartKind.Shelf, PartKind.Hero, PartKind.Dial), expected(order))
+        assertEquals(listOf(PartKind.Hero, PartKind.Dial), expected(order, "Live"))
+    }
+
+    @Test
+    fun aLoadingFeedIsNoLongerThanAScreen() {
+        assertEquals(List(4) { PartKind.Shelf }, expected(List(20) { "Shelf $it" } + HomeParts.DIAL + HomeParts.HERO))
+        assertEquals(listOf(PartKind.Dial, PartKind.Shelf, PartKind.Shelf, PartKind.Shelf), expected(listOf(HomeParts.DIAL) + List(20) { "Shelf $it" } + HomeParts.HERO))
+    }
+
+    @Test
+    fun theBigCardsAndTheDialComeInTheOrderTheyWereExpectedIn() {
+        val names = listOf(HomeParts.HERO, HomeParts.DIAL, "Quick picks", "New releases", "Live", HomeParts.FORGOTTEN)
+        val orders = names.flatMap { a -> names.flatMap { b -> names.map { c -> listOf(a, b, c).distinct() } } }.distinct() + listOf(emptyList(), names, names.dropLast(1).reversed())
+        val hides = listOf(emptyList(), listOf(HomeParts.HERO), listOf(HomeParts.DIAL), listOf("Quick picks"), listOf("Live"))
+        val two = setOf(PartKind.Hero, PartKind.Dial)
+        for (order in orders) for (hidden in hides) for (main in listOf(true, false)) {
+            val setup = HomeSetup(hidden.map { it to it }, order)
+            val rows = if (main) own else Own()
+            val page = HomeParts.shown(parts(main = main, setup = setup, own = rows), setup).map { it.kind }.filter { it in two }
+            val before = HomeParts.expected(setup, main, "Quick picks", rows, TopSongs(), emptyList()).filter { it in two }
+            assertEquals("$order without $hidden, main $main", page, before)
+        }
+    }
+
+    @Test
     fun whatWasMovedStandsInItsOrderAndTheRestStays() {
         assertEquals(listOf("a", "b", "c"), HomeParts.arrange(listOf("a", "b", "c"), emptyList()))
         assertEquals(listOf("c", "new", "a", "b"), HomeParts.arrange(listOf("a", "new", "b", "c"), listOf("c", "gone", "a", "b")))

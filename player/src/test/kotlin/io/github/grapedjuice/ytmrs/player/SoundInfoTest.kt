@@ -46,5 +46,8 @@ class SoundInfoTest {
     fun aDownloadIsMeasuredByItsSong() {
         assertEquals(160, SoundStart.of(Downloaded(Track("a1", "First", duration = 200), at = 1, size = 4_000_000)).kbps)
         assertNull(SoundStart.of(Downloaded(Track("a1", "First"), at = 1, size = 4_000_000)).kbps)
+        // A video kept as its song: the song's length, not the video's.
+        val video = Track("v1", "Video", duration = 300, musicVideo = true)
+        assertEquals(160, SoundStart.of(Downloaded(video, at = 1, size = 4_000_000, song = Track("s1", "Song", duration = 200))).kbps)
     }
 }

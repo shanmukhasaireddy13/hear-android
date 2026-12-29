@@ -34,8 +34,12 @@ interface ChallengeSolver {
 /**
  * The current version of YouTube's player script, prepared by [solver]: its id comes from
  * `iframe_api`, and a new version is downloaded (the TV script, else the desktop one) only
- * when the solver does not have it yet. The version is checked again every hour; a failure
- * is not retried for ten minutes, so each song does not download the ~2.5 MB script again.
+ * when the solver does not have it yet. The version is checked again every hour, by [warm]
+ * only: a prepared player is used at once, and until a newer one is prepared. A failure to
+ * get the script is not retried for ten minutes, so each song does not download the ~2.5 MB
+ * script again. One of the small `iframe_api` page is retried after fifteen seconds, as that is
+ * what a phone started offline runs into. A check that fails while a player is prepared already
+ * goes on with that one, and is made again ten minutes later.
  */
 class PlayerScript(
     private val http: OkHttpClient,
@@ -47,30 +51,54 @@ class PlayerScript(
 
     private val lock = Mutex()
     @Volatile private var current: Pair<Player, Long>? = null
-    private var failedAt: Long? = null
+
+    /** When preparing last failed, and how long to wait before trying again. */
+    private var failed: Pair<Long, Long>? = null
+
+    /** `iframe_api` could not say which version is current: nothing large was asked for. */
+    private class NoVersion(cause: IOException) : IOException(cause.message, cause)
 
     /** Whether a player version is prepared already, so solving needs no wait for a download. */
     val ready: Boolean get() = current != null
 
-    /** Prepares the current player version now (a failure is only remembered, see [current]). */
+    /** Whether the prepared player is due for its check, which [warm] makes. */
+    val stale: Boolean get() = current?.let { clock() - it.second >= CHECK_EVERY_MS } == true
+
+    /**
+     * Prepares the current player version now, or checks a [stale] one (a failure is only
+     * remembered, see [check]).
+     */
     suspend fun warm() {
         try {
-            current()
+            check()
         } catch (_: IOException) {
         }
     }
 
-    /** The current player version, prepared and ready to solve with. */
-    suspend fun current(): Player = lock.withLock {
-        current?.let { (p, at) -> if (clock() - at < CHECK_EVERY_MS) return@withLock p }
-        failedAt?.let { if (clock() - it < RETRY_AFTER_MS) throw IOException("the player script couldn't be prepared a moment ago") }
+    /**
+     * A player version prepared and ready to solve with: the one there is, at once, even when
+     * it is [stale] or being checked, else the current one.
+     */
+    suspend fun current(): Player = current?.first ?: check()
+
+    /** The current player version: asked for again when the one there is is [stale], prepared when there is none. */
+    private suspend fun check(): Player = lock.withLock {
+        val kept = current
+        if (kept != null && clock() - kept.second < CHECK_EVERY_MS) return@withLock kept.first
+        failed?.let { (at, wait) -> if (clock() - at < wait) throw IOException("the player script couldn't be prepared a moment ago") }
         try {
-            prepare().also {
-                current = it to clock()
-                failedAt = null
-            }
+            val prepared = prepare()
+            // The same version stays the same object, which [solve] tells a fresh one from.
+            val player = kept?.first?.takeIf { it == prepared } ?: prepared
+            current = player to clock()
+            failed = null
+            player
         } catch (e: IOException) {
-            failedAt = clock()
+            if (kept != null) {
+                current = kept.first to clock() - CHECK_EVERY_MS + RETRY_AFTER_MS
+                return@withLock kept.first
+            }
+            failed = clock() to if (e is NoVersion) VERSION_RETRY_MS else RETRY_AFTER_MS
             throw e
         }
     }
@@ -84,7 +112,7 @@ class PlayerScript(
         return try {
             solver.solve(player.id, n, sig)
         } catch (e: NotPrepared) {
-            lock.withLock { if (current?.first?.id == player.id) current = null }
+            lock.withLock { if (current?.first === player) current = null }
             val again = current()
             // A newer version since: the URL's challenges belong to the old one.
             if (again.id != player.id) throw e
@@ -93,7 +121,11 @@ class PlayerScript(
     }
 
     private suspend fun prepare(): Player {
-        val id = playerId(get(IFRAME_API)) ?: throw IOException("no player version in iframe_api")
+        val id = try {
+            playerId(get(IFRAME_API)) ?: throw IOException("no player version in iframe_api")
+        } catch (e: IOException) {
+            throw NoVersion(e)
+        }
         solver.prepared(id)?.let { return Player(id, it) }
         var failure: IOException? = null
         for (url in scriptUrls(id)) {
@@ -121,6 +153,7 @@ class PlayerScript(
         const val IFRAME_API = "https://www.youtube.com/iframe_api"
         const val CHECK_EVERY_MS = 60 * 60 * 1000L
         const val RETRY_AFTER_MS = 10 * 60 * 1000L
+        const val VERSION_RETRY_MS = 15 * 1000L
 
         /** The TV player script first (the solver reads newer desktop scripts less reliably), then the desktop one. */
         fun scriptUrls(id: String): List<String> = listOf(
@@ -188,7 +221,8 @@ data class StreamUrl(val url: String, val s: String?, val sp: String) {
                 dec(kv.substringBefore('=')) to dec(kv.substringAfter('=', ""))
             }
 
-        private fun dec(s: String): String = URLDecoder.decode(s, Charsets.UTF_8)
-        private fun enc(s: String): String = URLEncoder.encode(s, Charsets.UTF_8)
+        // The encoding by name: Android has these calls with a Charset only from 13 on.
+        private fun dec(s: String): String = URLDecoder.decode(s, "UTF-8")
+        private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
     }
 }

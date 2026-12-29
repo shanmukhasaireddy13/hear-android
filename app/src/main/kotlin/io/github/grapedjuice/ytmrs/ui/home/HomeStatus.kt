@@ -17,7 +17,7 @@ internal val statusSection = HomeSection { feed ->
         item { EmptyPage(Icons.Home, stringResource(R.string.page_empty), stringResource(R.string.home_empty), action = stringResource(R.string.retry)) { model.loadHome() } }
     }
     when (val h = feed.home) {
-        is Load.Loading -> skeletonItem { HomeSkeleton(chips = feed.chips.isEmpty()) }
+        is Load.Loading -> skeletonItem { HomeSkeleton(chips = feed.chips.isEmpty(), feed.coming) }
         // Offline, the notice above says why: one message, and Try again under it.
         is Load.Failed -> item { Failed(if (online) h.message else null, onRetry = { model.loadHome() }) }
         is Load.Ready -> Unit

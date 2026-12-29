@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.material.materialTonal
 import io.github.grapedjuice.ytmrs.ui.np.PText
 import kotlinx.coroutines.CancellationException
@@ -67,6 +68,15 @@ import java.io.IOException
 class Picking {
     var lines by mutableStateOf<List<Int>>(emptyList())
     val on: Boolean get() = lines.isNotEmpty()
+
+    /** Picks line [i], or puts it back. [texts] is what each line says: one that says nothing isn't picked. [onFull] when there is no room for one more. */
+    fun toggle(i: Int, texts: List<String>, onFull: () -> Unit) {
+        when (val p = LyricsShare.toggle(lines, i, texts)) {
+            is LyricsShare.Pick.Picked -> lines = p.lines
+            LyricsShare.Pick.Full -> onFull()
+            LyricsShare.Pick.Empty -> {}
+        }
+    }
 
     fun clear() {
         lines = emptyList()
@@ -85,14 +95,17 @@ internal fun Ui.copyLyrics(text: String) {
 @Composable
 internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>, modifier: Modifier = Modifier) {
     BackHandler(onBack = picking::clear)
-    // The colors on screen now: the picture keeps them while it is open, whatever plays next.
+    // The colors on screen now, and the blurred cover where it is behind them: the picture keeps them while it is open, whatever plays next.
     val look = Ytm.theme.to
+    val art = LocalCoverArt.current.player
     // In Material You it is a bar of its own, as the one for picked songs is.
     val material = LocalSpec.current.style == LookStyle.Material
-    val box = if (material) Modifier.padding(horizontal = 12.dp).clip(Ytm.corners.bar(24)).tokenBackground(Ytm.theme) { it.miniBg }.padding(start = 4.dp, end = 10.dp) else Modifier.padding(start = 10.dp, end = 16.dp)
+    // A circle of glass is as large as the others, and its edge as far in as that of the last button.
+    val glass = isGlass()
+    val box = if (material) Modifier.padding(horizontal = 12.dp).clip(Ytm.corners.bar(24)).tokenBackground(Ytm.theme) { it.miniBg }.padding(start = 4.dp, end = 10.dp) else Modifier.padding(start = if (glass) 16.dp else 10.dp, end = 16.dp)
     Row(modifier.fillMaxWidth().then(box).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         val cancel = stringResource(R.string.lyrics_pick_cancel)
-        if (material) IconButton(Icons.Close, cancel, picking::clear, iconSize = 22.dp) else LyricsIcon(Icons.Close, cancel, 44.dp) { picking.clear() }
+        if (material) IconButton(Icons.Close, cancel, picking::clear, iconSize = 22.dp) else LyricsIcon(Icons.Close, cancel, if (glass) 40.dp else 44.dp) { picking.clear() }
         Spacer(Modifier.width(4.dp))
         Text(
             stringResource(R.string.lyrics_picked, picking.lines.size, LyricsShare.MOST_LINES), color = if (material) Ytm.text else PText, style = tight(14.5.sp, FontWeight.Bold),
@@ -105,7 +118,8 @@ internal fun PickBar(ui: Ui, picking: Picking, track: Track, shown: List<String>
         Spacer(Modifier.width(8.dp))
         PickButton(Icons.Share, stringResource(R.string.share)) {
             val lines = LyricsShare.pickedLines(shown, picking.lines)
-            ui.openSheet { LyricsCardSheet(ui, track, lines, look, onShared = picking::clear) }
+            val weight = LyricsLook.WEIGHTS[ui.lyrics.options.value.weight]
+            ui.openSheet { LyricsCardSheet(ui, track, lines, look, art, weight, onShared = picking::clear) }
         }
     }
 }
@@ -136,12 +150,12 @@ private fun PickButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** The picture as it will be sent, seen before it goes, with Share under it. */
 @Composable
-private fun LyricsCardSheet(ui: Ui, track: Track, lines: List<String>, look: Tokens, onShared: () -> Unit) {
+private fun LyricsCardSheet(ui: Ui, track: Track, lines: List<String>, look: Tokens, art: BlurredCover?, weight: Int, onShared: () -> Unit) {
     val context = LocalContext.current
     val title = track.title
     val artists = track.artists.joinToString(", ") { it.name }
     val card by produceState<Bitmap?>(null, lines, track.id) {
-        value = withContext(Dispatchers.Default) { LyricsCard.draw(context, lines, title, artists, LyricsCard.cover(context, track), look) }
+        value = withContext(Dispatchers.Default) { LyricsCard.draw(context, lines, title, artists, LyricsCard.cover(context, track), look, art, weight) }
     }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.padding(bottom = sheetBottom())) {

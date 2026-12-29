@@ -20,6 +20,7 @@ class LinkSyncTest {
         override val name: String,
         override val deletions: Boolean,
         override val settles: Boolean,
+        override val limit: Long = LinkLedger.MAX_ITEMS.toLong(),
         private val refuses: String? = null,
         private val keepsOwn: Boolean = false,
     ) : LinkKind {
@@ -998,6 +999,24 @@ class LinkSyncTest {
         assertEquals(LinkLedger.MAX_ITEMS, p.map.size)
         assertEquals(LinkLedger.MAX_ITEMS, phone.ledger.times("hidden", true).size)
         assertEquals("B", p.map["s:a"])
+    }
+
+    @Test
+    fun aFirstSyncOfTwentyThousandPlaysComesOver() {
+        // A history worth of plays, as a first sync of it goes over. Every item of every message
+        // asks the ledger whether to take it, so counting what is held for each one would make
+        // this take minutes: the ledger keeps count instead.
+        fun plays() = Values("plays", deletions = false, settles = false, limit = 40_000L)
+        val p = plays()
+        val d = plays().apply { map += (0 until 20_000).associate { "p:$it:dQw4w9WgXcQ" to "Play $it" } }
+        val (phone, desk) = side(p) to side(d)
+        talk(phone, desk)
+        assertEquals(d.map, p.map)
+        assertEquals(20_000, p.map.size)
+        // Nothing more to say about it the next time.
+        val took = p.took + d.took
+        talk(phone, desk)
+        assertEquals(took, p.took + d.took)
     }
 
     @Test

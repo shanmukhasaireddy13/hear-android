@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,7 @@ import io.github.grapedjuice.ytmrs.player.PlayerState
 import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.glass.GlassOver
 import io.github.grapedjuice.ytmrs.ui.glass.glassSource
+import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
 import io.github.grapedjuice.ytmrs.ui.np.NowPlayingBackdrop
 import io.github.grapedjuice.ytmrs.ui.np.PDim
@@ -77,9 +80,11 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
     val options = song?.shown ?: LyricsOptions()
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
-    val clock = lyricsClock(ui, state, state.isPlaying && sync != LyricsSync.None)
+    val clock = lyricsClock(state, state.isPlaying && sync != LyricsSync.None, ui.player::positionMs)
     val follow = remember(song?.track?.id, lyrics?.provider) { Follow() }
     KeepScreenOn(options.keepScreenOn)
+    // The activity stays as the phone's settings change, and each change gives it white icons again: they are set anew after it.
+    key(LocalConfiguration.current) { SystemBarIcons(Ytm.light) }
     var touches by remember { mutableIntStateOf(0) }
     HidingBars(ui.lyricsBars, stay = !options.hideControls || !state.isPlaying || sync == LyricsSync.None, touches = touches)
     CompositionLocalProvider(LocalUi provides ui) {
@@ -96,13 +101,20 @@ internal fun LyricsLandscape(model: AppModel, player: PlayerController, state: P
                 val side = Modifier.weight(1f).fillMaxHeight()
                 GlassOver(under) {
                     CoverSide(ui, state, queue.current?.item?.toTrack(), side)
-                    LyricsPane(ui, song, sync, options, clock, sheetOpen = false, follow = follow, modifier = side)
+                    LyricsPane(
+                        song, sync, options, clock, state.isPlaying, state.jumps, sheetOpen = false,
+                        follow = follow, seekTo = player::seekTo, modifier = side, margin = 0.dp,
+                    )
                 }
             }
             Box(
                 Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.displayCutout).padding(start = 12.dp, top = 10.dp)
                     .graphicsLayer { alpha = ui.lyricsBars.value },
-            ) { GlassOver(under) { LyricsIcon(LyricsIcons.Shrink, stringResource(R.string.lyrics_upright), 44.dp, onClick = onClose) } }
+            ) {
+                // As large as the other circles of glass.
+                GlassOver(under) { LyricsIcon(LyricsIcons.Shrink, stringResource(R.string.lyrics_upright), if (isGlass()) 40.dp else 44.dp, onClick = onClose) }
+            }
+            LookVeil(Ytm.theme)
         }
     }
 }

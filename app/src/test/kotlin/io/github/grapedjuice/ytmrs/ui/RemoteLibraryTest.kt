@@ -1,12 +1,14 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,5 +51,26 @@ class RemoteLibraryTest {
         finishIn(parts.reversed())
         finishIn(listOf("playlists", "history", "liked", "artists", "albums"))
         finishIn(listOf("albums", "artists", "playlists", "liked", "history"))
+    }
+
+    @Test
+    fun aRetryAsksOnlyForWhatIsNotThere() = runBlocking {
+        val card = Card("Kept", "", emptyList(), Target.Album("MPRE1"), round = false)
+        val failed = Load.Failed(1)
+        val lib = MutableStateFlow(RemoteLibrary(liked = failed, playlists = Load.Ready(listOf(card)), albums = failed).retrying())
+        assertEquals(Load.Ready(listOf(card)), lib.value.playlists)
+        assertEquals(Load.Loading, lib.value.albums)
+        val asked = mutableListOf<String>()
+        loadRemoteParts(
+            lib,
+            liked = { asked += "liked"; failed },
+            playlists = { asked += "playlists"; failed },
+            albums = { asked += "albums"; Load.Ready(emptyList()) },
+            artists = { asked += "artists"; Load.Ready(emptyList()) },
+            history = { asked += "history"; Load.Ready(emptyList()) },
+        )
+        assertEquals(listOf("liked", "albums", "artists", "history"), asked)
+        assertEquals(Load.Ready(listOf(card)), lib.value.playlists)
+        assertTrue(lib.value.failed)
     }
 }

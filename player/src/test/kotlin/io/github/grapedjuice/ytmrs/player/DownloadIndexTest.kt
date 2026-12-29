@@ -51,6 +51,18 @@ class DownloadIndexTest {
     }
 
     @Test
+    fun aVideoKeptAsItsSongSaysWhichOne() {
+        val video = Track("v1", "Video", musicVideo = true, video = true)
+        var list = DownloadsJson.finish(listOf(Downloaded(video, at = 1)), "v1", "audio/webm", 3_000, 1f, song = other)
+        assertEquals(other, DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(list))))[0].song)
+        // It stays the video that was asked for, also when asked again.
+        list = DownloadsJson.put(list, Downloaded(video, at = 2, listId = "PL1"))
+        assertEquals(listOf("v1" to other), list.map { it.id to it.song })
+        // Downloaded again with no song: its own audio.
+        assertNull(DownloadsJson.finish(list, "v1", "audio/webm", 3_000, 1f)[0].song)
+    }
+
+    @Test
     fun aBrokenFileIsAnEmptyList() {
         assertEquals(emptyList(), DownloadsJson.decode(TrackJson.read("not json")))
         // An entry without a song is skipped, the rest kept.

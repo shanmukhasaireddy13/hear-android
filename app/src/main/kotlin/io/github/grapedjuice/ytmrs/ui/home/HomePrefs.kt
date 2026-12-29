@@ -47,8 +47,10 @@ class HomePrefs(context: Context) {
     private val _setup = MutableStateFlow(HomeSetup())
     val setup: StateFlow<HomeSetup> = _setup.asStateFlow()
 
+    private val _read = MutableStateFlow(false)
+
     /** What was saved is in [setup]. */
-    @Volatile private var loaded = false
+    val read: StateFlow<Boolean> = _read.asStateFlow()
 
     init {
         // Queued first, so no change comes before it.
@@ -58,13 +60,13 @@ class HomePrefs(context: Context) {
                 HomeJson.readOrder(prefs.getString(ORDER, null)),
                 HomeJson.readPins(prefs.getString(PINS, null)),
             )
-            loaded = true
+            _read.value = true
         }
     }
 
     /** At once, so that a row that is let go of is where it was put; before what was saved is read, after that. */
     private fun change(f: (HomeSetup) -> HomeSetup) {
-        val now = loaded
+        val now = _read.value
         if (now) _setup.update(f)
         scope.launch {
             if (!now) _setup.update(f)

@@ -2,10 +2,13 @@ package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.KeptLyrics
+import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsCache
 import io.github.grapedjuice.ytmrs.innertube.LyricsSet
 import io.github.grapedjuice.ytmrs.innertube.MemoryLyricsCache
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -18,6 +21,8 @@ import java.util.zip.GZIPOutputStream
 class DiskLyricsCache(
     dir: () -> File,
     private val maxBytes: Long = 20L * 1024 * 1024,
+    /** Which of a song's lyrics are on screen: what an older version kept is still good only for some. */
+    private val shown: (String, LyricsSet) -> Lyrics? = { _, set -> set.best },
     /** Now, in unix seconds. */
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : LyricsCache {
@@ -35,15 +40,29 @@ class DiskLyricsCache(
     override fun get(videoId: String): LyricsSet? {
         memory.get(videoId)?.let { return it }
         val f = file(videoId)?.takeIf { it.isFile } ?: return null
-        val kept = read(f)?.takeIf { it.videoId == videoId && it.good(now()) }
+        val kept = read(f)?.takeIf { it.videoId == videoId && it.young(now()) }
         if (kept == null) {
             f.delete()
             return null
         }
+        // An older version's stay for [older] until new ones take their place.
+        if (!kept.good(now(), shown)) return null
         // When it was last used, which is what the trimming goes by.
         f.setLastModified(now() * 1000)
         remember(videoId, kept.set)
         return kept.set
+    }
+
+    /**
+     * The lyrics kept for a song [get] has nothing for, to show until its sources have answered
+     * (offline they don't); null when there are none.
+     */
+    @Synchronized
+    fun older(videoId: String): LyricsSet? {
+        val f = file(videoId)?.takeIf { it.isFile } ?: return null
+        val set = read(f)?.takeIf { it.videoId == videoId && it.young(now()) }?.set?.takeIf { it.best != null } ?: return null
+        f.setLastModified(now() * 1000)
+        return set
     }
 
     @Synchronized
@@ -63,7 +82,7 @@ class DiskLyricsCache(
 
     /** Lets go of what is too old or cannot be read, then of the least recently used past [maxBytes]. */
     private fun trim() {
-        val (good, gone) = folder.listFiles().orEmpty().partition { it.name.endsWith(LyricsFiles.SUFFIX) && read(it)?.good(now()) == true }
+        val (good, gone) = folder.listFiles().orEmpty().partition { it.name.endsWith(LyricsFiles.SUFFIX) && read(it)?.young(now()) == true }
         gone.forEach { it.delete() }
         var left = good.sumOf { it.length() }
         for (f in good.sortedBy { it.lastModified() }) {
@@ -126,7 +145,8 @@ private object LyricsFiles {
         val part = File(f.parentFile, "${kept.videoId}.part")
         return try {
             GZIPOutputStream(part.outputStream()).use { it.write(InnerTube.json.encodeToString(KeptLyrics.serializer(), kept).encodeToByteArray()) }
-            part.renameTo(f).also { if (!it) part.delete() }
+            Files.move(part.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            true
         } catch (_: java.io.IOException) {
             part.delete()
             false

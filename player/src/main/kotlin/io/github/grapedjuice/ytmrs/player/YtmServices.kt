@@ -25,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -42,7 +43,7 @@ class YtmServices private constructor(context: Context) {
 
     /** The player script's current version, solved with in QuickJS: for the signed-in clients whose URLs need it. */
     val scripts: PlayerScript = PlayerScript(http, QuickJsSolver(context))
-    val resolver: StreamResolver = StreamResolver(api, scripts = scripts)
+    val resolver: StreamResolver = StreamResolver(api, scripts = scripts, log = { android.util.Log.i("aeri", it) })
 
     /** Where songs' audio is looked for before YouTube. Nowhere, until something adds itself. */
     internal val audio: AudioProviders = AudioProviders(log = { android.util.Log.w("aeri", it) })
@@ -98,10 +99,10 @@ class YtmServices private constructor(context: Context) {
     val playingPrefs: PlayingPrefs = PlayingPrefs(context)
 
     /** What one player found out about the next song's stream, for the one that takes over from it in a crossfade. */
-    internal val handoff = StreamHandoff<io.github.grapedjuice.ytmrs.innertube.Resolved>(android.os.SystemClock::elapsedRealtime)
+    internal val handoff = StreamHandoff<Looked>(android.os.SystemClock::elapsedRealtime)
 
     /** The stream of the song a computer plays, for the player to have should that move here. */
-    internal val ahead = StreamHandoff<io.github.grapedjuice.ytmrs.innertube.Resolved>(android.os.SystemClock::elapsedRealtime)
+    internal val ahead = StreamHandoff<Looked>(android.os.SystemClock::elapsedRealtime)
 
     /** Songs that were played, kept so playing one again doesn't download it again. */
     @androidx.annotation.OptIn(UnstableApi::class)
@@ -147,6 +148,26 @@ class YtmServices private constructor(context: Context) {
     private var readingAccount = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /** High quality for a Premium account that never picked one. Used in [scope] only. */
+    private val premiumQuality = PremiumQuality(
+        scope,
+        account = { api.account },
+        wanted = {
+            playbackPrefs.loaded.await()
+            // A saved no is asked about whatever was picked since: it holds until a new answer.
+            // High with nothing saved too: a sign-in drops a saved no, and the next launch needs an answer.
+            val answer = api.account?.let { playbackPrefs.savedPremium(it.who) }
+            val high = playbackPrefs.quality.value == Quality.High || playbackPrefs.mobileQuality.value == Quality.High
+            playbackPrefs.qualityNeverPicked || answer == false || (answer == null && high)
+        },
+        // A check that failed leaves the account not ruled out.
+        ask = { if (resolver.isPremium(it)) true else if (resolver.mayHavePremium()) null else false },
+        put = { playbackPrefs.setPremium(it) },
+        saved = { playbackPrefs.savedPremium(it) },
+        save = { who, has -> playbackPrefs.savePremium(who, has) },
+        byHand = { playbackPrefs.musicPremium.value },
+    )
 
     /** Each resolved song's loudness against YouTube's target, in dB (for normalization). */
     val loudness = ConcurrentHashMap<String, Float>()
@@ -208,7 +229,7 @@ class YtmServices private constructor(context: Context) {
     val casting: Casting by lazy { Casting(context, this) }
 
     /** Aeri on the computers this phone is paired with. */
-    val link: LinkSession = LinkSession(context, SecretVault(context), build.version) { linkKinds(this, it) }
+    val link: LinkSession = LinkSession(context, SecretVault(context), build.version, listening.keep) { linkKinds(this, it) }
 
     // Above the block below: what that block sets up can ask for it from another thread.
     private val connectivity by lazy { context.getSystemService(android.net.ConnectivityManager::class.java) }
@@ -217,6 +238,9 @@ class YtmServices private constructor(context: Context) {
         watchNetwork(context)
         val l = context.resources.configuration.locales[0]
         api.locale = YtLocale.fromSystem(l.language, l.country, l.script)
+        // Before the account is read: that may already ask whether it has Premium.
+        resolver.premiumByHand = { playbackPrefs.musicPremium.value }
+        resolver.premiumKnown = { api.account?.let { playbackPrefs.savedPremium(it.who) } == true }
         // Cookies Google replaced go to the vault at once (one write at a time, in order). A save
         // that comes after a sign-out (or a newer session) is dropped, so the file stays gone.
         api.onSessionUpdated = { s -> scope.launch { if (api.account === s) vault.save(s) } }
@@ -229,11 +253,20 @@ class YtmServices private constructor(context: Context) {
         }
         // The downloads' files are read from disk once, before a song asks whether it is one.
         scope.launch { offline.cache }
+        // Open the played-songs cache before the first play.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { songCache.open() }
         // The download manager lives on the main thread.
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { playbackPrefs.wifiOnly.collect { offline.setWifiOnly(it) } }
-        // The quality is picked for each song as it resolves: by the setting, and by whether the
-        // phone is on a metered network (mobile data) then.
-        resolver.wantNow = { QualityRules.want(playbackPrefs.streamQuality(isMetered())) }
+        // The quality is picked for each song as it resolves: by the setting, by the account, and
+        // by whether the phone is on mobile data then.
+        resolver.wantNow = { QualityRules.want(askedQuality()) }
+        // "My account has Music Premium" switched: High may be in force now, or no longer.
+        scope.launch {
+            playbackPrefs.musicPremium.drop(1).collect {
+                premiumQuality.again()
+                warmForHigh()
+            }
+        }
         // A jam plays one song for everyone: no sleep timer in it, however it started (as on the desktop).
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
             jam.state.collect { sleepTimer.followJam(it.active) }
@@ -255,6 +288,8 @@ class YtmServices private constructor(context: Context) {
                 }
                 accountUnread = false
                 api.account = s
+                premiumQuality.follow()
+                warmForHigh()
                 if (s != null && accountLoaded.isCompleted) _accountFound.value++
                 true
             }
@@ -265,13 +300,68 @@ class YtmServices private constructor(context: Context) {
 
     /** The app came into view: saved sign-ins, and the list of sources, are tried again if they could not be read. */
     fun retrySignIns() {
-        scope.launch { readAccount() }
+        scope.launch {
+            readAccount()
+            // And a Premium check that failed: the resolver says when it is time to ask again.
+            premiumQuality.follow()
+        }
         scrobbler.retry()
         sources.list.retry()
     }
 
-    /** Whether the network in use is metered (mobile data, or a Wi-Fi marked so). Unknown counts as unmetered. */
-    fun isMetered(): Boolean = connectivity?.isActiveNetworkMetered ?: false
+    /** Whether there is a network in use just now. */
+    internal fun hasNetwork(): Boolean = connectivity?.activeNetwork != null
+
+    /**
+     * Whether the network in use is metered (mobile data, or a Wi-Fi marked so), a VPN over
+     * Wi-Fi or a cable aside ([QualityRules.mobileData]). Unknown counts as unmetered.
+     */
+    fun isMetered(): Boolean {
+        val cm = connectivity ?: return false
+        if (!cm.isActiveNetworkMetered) return false
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return true
+        return QualityRules.mobileData(
+            metered = true,
+            vpn = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN),
+            wifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI),
+            ethernet = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET),
+            cellular = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR),
+            unmeteredUnder = { unmeteredUnder(cm) },
+        )
+    }
+
+    /** Whether there is a Wi-Fi or cable network that is not metered, for a VPN to run over. */
+    @Suppress("DEPRECATION") // Its replacement is a callback that keeps a list; this is asked for a VPN only.
+    private fun unmeteredUnder(cm: android.net.ConnectivityManager): Boolean = cm.allNetworks.any { network ->
+        val caps = cm.getNetworkCapabilities(network) ?: return@any false
+        QualityRules.unmeteredBase(
+            vpn = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN),
+            wifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI),
+            ethernet = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET),
+            notMetered = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+        )
+    }
+
+    /** The quality a stream is asked in now: by the settings, the account and the network. */
+    internal fun askedQuality(): Quality = playbackPrefs.askedQuality(isMetered(), mayHavePremium())
+
+    /** Whether the account may have Premium, also going by what was saved of it ([QualityRules.mayHavePremium]). */
+    private fun mayHavePremium(): Boolean = QualityRules.mayHavePremium(
+        resolver.mayHavePremium(),
+        playbackPrefs.musicPremium.value,
+        api.account?.let { playbackPrefs.savedPremium(it.who) },
+    )
+
+    /**
+     * Has the player script ready before the first song, when songs are streamed in High on the
+     * network the phone is on now.
+     */
+    private fun warmForHigh() {
+        scope.launch(Dispatchers.IO) {
+            playbackPrefs.loaded.await()
+            if (playbackPrefs.asksHigh(isMetered(), mayHavePremium())) resolver.warmHigh()
+        }
+    }
 
     /**
      * Connections opened on a network that went away hang until they time out: drop them
@@ -310,19 +400,37 @@ class YtmServices private constructor(context: Context) {
 
     /** Signs in with [s] (saved first); false when it could not be saved. */
     suspend fun signIn(s: Session): Boolean = withContext(scope.coroutineContext) {
+        if (anotherAccount(api.account, s)) forgetPremiumByHand()
         val saved = vault.save(s)
         accountUnread = false
         api.account = s
         api.signedOutSeen = false
+        // Signed in anew, perhaps to the same account: what was said of Premium is asked again.
+        resolver.forgetPremium()
+        playbackPrefs.loaded.await()
+        playbackPrefs.forgetSavedNo(s.who)
+        premiumQuality.again()
+        warmForHigh()
         saved
     }
 
     /** Signs out: the session and its file go. */
     suspend fun signOut() = withContext(scope.coroutineContext) {
+        forgetPremiumByHand()
+        // The settings are read by now, so nothing saved comes back.
+        playbackPrefs.forgetSavedPremium()
         accountUnread = false
         api.account = null
         api.signedOutSeen = false
+        resolver.forgetPremium()
+        premiumQuality.follow()
         vault.clear()
+    }
+
+    /** "My account has Music Premium" was said of the account being left: it goes off with it. */
+    private suspend fun forgetPremiumByHand() {
+        playbackPrefs.loaded.await()
+        if (playbackPrefs.musicPremium.value) playbackPrefs.setMusicPremium(false)
     }
 
     /** The cache file, found only when first read (off the main thread, from an API call). */
@@ -372,3 +480,6 @@ class YtmServices private constructor(context: Context) {
         }
     }
 }
+
+/** Whether [to] is another Google account than the one signed in, [from]. Another channel of the same one is not. */
+internal fun anotherAccount(from: Session?, to: Session): Boolean = from != null && from.who.account != to.who.account

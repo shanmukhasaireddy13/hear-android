@@ -41,10 +41,10 @@ object LyricsParse {
         val end get() = start + dur
     }
 
-    private fun MPart.out() = LyricWord(start, start + dur, text, bg)
+    private fun MPart.out() = LyricWord(start, minus(start, -dur), text, bg)
 
     private fun MLine.out() = LyricLine(
-        start, start + dur, text, parts.map { it.out() }, agent, instrumental, translations.toMap(), romanization, romanParts.map { it.out() },
+        start, minus(start, -dur), text, parts.map { it.out() }, agent, instrumental, translations.toMap(), romanization, romanParts.map { it.out() },
     )
 
     // ------------------------------------------------------------------ plain
@@ -58,6 +58,23 @@ object LyricsParse {
         lines.any { l -> !l.instrumental && l.words.any { it.endMs != it.startMs } } -> LyricsSync.Word
         lines.all { it.startMs == 0 } -> LyricsSync.None
         else -> LyricsSync.Line
+    }
+
+    // Not the middle dot, which is punctuation; with the half-width ones.
+    private val KANA = listOf(0x3041..0x3096, 0x309D..0x309F, 0x30A1..0x30FA, 0x30FC..0x30FF, 0x31F0..0x31FF, 0xFF66..0xFF9F)
+    private val KANJI = listOf(0x3005..0x3007, 0x3400..0x4DBF, 0x4E00..0x9FFF, 0xF900..0xFAFF, 0x20000..0x3134F)
+
+    private fun hasAny(s: String, ranges: List<IntRange>): Boolean = s.codePoints().anyMatch { c -> ranges.any { c in it } }
+
+    /**
+     * Which of a song's [lines] are Japanese: those with kana, and those with kanji alone when the
+     * song is Japanese ([language] says so, or there is kana elsewhere and it doesn't say Chinese;
+     * some Japanese lyrics say "en"). Kanji alone in a Chinese song are Chinese.
+     */
+    fun japaneseLines(language: String?, lines: List<String>): List<Boolean> {
+        val says = language?.let { TranslateParse.base(it) }
+        val song = says == "ja" || (says != "zh" && lines.any { hasAny(it, KANA) })
+        return lines.map { hasAny(it, KANA) || (song && hasAny(it, KANJI)) }
     }
 
     // ------------------------------------------------------------------ credits
@@ -113,8 +130,62 @@ object LyricsParse {
 
     // ------------------------------------------------------------------ LRC
 
-    private val LINE_STAMP = Regex("""\[(\d+:\d+\.\d+)]""")
-    private val WORD_STAMP = Regex("""<(\d+:\d+\.\d+)>""")
+    /** Between a stamp's brackets there is never more than this. */
+    private const val LONGEST_STAMP = 32
+
+    /** Lines sung several times are written out up to this many letters more: a text can be made up to fill the memory. */
+    private const val MAX_REPEATED = 4L * 1024 * 1024
+
+    /** A time in a line: where it is, with its brackets, and what is between them. */
+    private class Stamp(val at: IntRange, val time: String)
+
+    /** `[mm:ss.xx]` stamps, and `[mm:ss]` ones in front of the words. */
+    private fun lineStamps(s: String) = stamps(s, '[', ']')
+
+    /** `<mm:ss.xx>` word stamps. */
+    private fun wordStamps(s: String) = stamps(s, '<', '>')
+
+    private fun stamps(s: String, open: Char, close: Char): List<Stamp> {
+        val out = ArrayList<Stamp>()
+        // Nothing but line stamps so far. Further on, "[12:30]" is one of the words.
+        var front = open == '['
+        var end = -1
+        var i = s.indexOf(open)
+        while (i >= 0) {
+            if (end < i) end = s.indexOf(close, i)
+            if (end < 0) break
+            if (front && s.substring(out.lastOrNull()?.let { it.at.last + 1 } ?: 0, i).isNotBlank()) front = false
+            val time = if (end - i <= LONGEST_STAMP) s.substring(i + 1, end) else ""
+            if (isTime(time, wholeSeconds = front)) {
+                out += Stamp(i..end, time)
+                i = s.indexOf(open, end + 1)
+            } else {
+                i = s.indexOf(open, i + 1)
+            }
+        }
+        return out
+    }
+
+    private fun isTime(t: String, wholeSeconds: Boolean): Boolean {
+        fun digits(d: String) = d.isNotEmpty() && d.all { it in '0'..'9' }
+        val colon = t.indexOf(':')
+        if (colon < 0 || !digits(t.substring(0, colon))) return false
+        val seconds = t.substring(colon + 1)
+        val dot = seconds.indexOf('.')
+        return if (dot < 0) wholeSeconds && digits(seconds) else digits(seconds.substring(0, dot)) && digits(seconds.substring(dot + 1))
+    }
+
+    /** [s] with the [stamps] in it taken out. */
+    private fun without(s: String, stamps: List<Stamp>): String {
+        val out = StringBuilder(s.length)
+        var at = 0
+        for (t in stamps) {
+            out.append(s, at, t.at.first)
+            at = t.at.last + 1
+        }
+        return out.append(s, at, s.length).toString()
+    }
+
     private val LRC_META_TAGS = setOf("ti", "ar", "al", "au", "lr", "length", "by", "offset", "re", "tool", "ve", "#")
 
     /** An LRC time (`mm:ss.xx`, `h:mm:ss.xx` or seconds) in ms. */
@@ -134,10 +205,10 @@ object LyricsParse {
     private fun splitStamps(s: String): List<String> {
         val out = mutableListOf<String>()
         var at = 0
-        for (m in WORD_STAMP.findAll(s)) {
-            out += s.substring(at, m.range.first)
-            out += m.groupValues[1]
-            at = m.range.last + 1
+        for (t in wordStamps(s)) {
+            out += s.substring(at, t.at.first)
+            out += t.time
+            at = t.at.last + 1
         }
         out += s.substring(at)
         return out
@@ -153,9 +224,13 @@ object LyricsParse {
         return tag to inner.substring(i + 1)
     }
 
-    /** Line LRC, enhanced (word by word) LRC and `[bg: ...]` background vocals. */
+    /**
+     * Line LRC, enhanced (word by word) LRC and `[bg: ...]` background vocals. A line with several
+     * times is sung at each, and the lines come in the order they are sung.
+     */
     fun lrc(text: String, songMs: Int): List<LyricLine> {
         val lines = mutableListOf<MLine>()
+        var room = MAX_REPEATED
         val meta = HashMap<String, String>()
         for (raw in text.split('\n')) {
             val a = raw.trim()
@@ -164,12 +239,10 @@ object LyricsParse {
                 meta[tag.first] = tag.second
                 continue
             }
-            val stamps = LINE_STAMP.findAll(a).toList()
+            val stamps = lineStamps(a)
             if (stamps.isEmpty()) continue
-            val times = stamps.map { lrcTime(it.groupValues[1]) }
-            val first = times.min()
-            val last = times.max()
-            val g = LINE_STAMP.replace(a, "").trim()
+            val times = stamps.map { lrcTime(it.time) }
+            val g = without(a, stamps).trim()
             // `[bg: ...]` at the end of the line.
             val bgAt = g.lastIndexOf("[bg:")
             val hasBg = bgAt >= 0 && g.substring(bgAt).trimEnd().endsWith(']')
@@ -203,10 +276,19 @@ object LyricsParse {
             }
             walk(main, false)
             if (bg != null) walk(bg, true)
-            val plainText = WORD_STAMP.replace(main, "")
-            if (isCreditLine(plainText)) continue
-            lines += MLine(first, last - first, b.toString().trim(), parts)
+            if (isCreditLine(without(main, wordStamps(main)))) continue
+            val words = b.toString().trim()
+            if (parts.isEmpty()) {
+                // A file can write a chorus once, with all of its times.
+                room -= (times.size - 1L) * words.length
+                for (t in if (room >= 0) times else times.take(1)) lines += MLine(t, 0, words)
+            } else {
+                val first = times.min()
+                lines += MLine(first, times.max() - first, words, parts)
+            }
         }
+        // Repeats belong further down, and files have the odd time out of order.
+        lines.sortBy { it.start }
         val n = lines.size
         for (l in 0 until n) {
             val a = lines[l]
@@ -228,8 +310,10 @@ object LyricsParse {
                 }
             }
         }
-        meta["offset"]?.let { off ->
-            val shift = ((off.trim().toDoubleOrNull() ?: 0.0) * 1000).toInt()
+        meta["offset"]?.trim()?.let { off ->
+            // A whole number is milliseconds, the tag's own unit; a decimal one is seconds.
+            val shift = off.toLongOrNull()?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt()
+                ?: ((off.toDoubleOrNull() ?: 0.0) * 1000).toInt()
             for (a in lines) {
                 a.start = minus(a.start, shift)
                 for (p in a.parts) p.start = minus(p.start, shift)
@@ -251,11 +335,12 @@ object LyricsParse {
                 if (tag.first == "au" || tag.first == "lr") n += splitNames(tag.second)
                 continue
             }
-            if (LINE_STAMP.containsMatchIn(e)) {
-                var o = LINE_STAMP.replace(e, "")
+            val stamps = lineStamps(e)
+            if (stamps.isNotEmpty()) {
+                var o = without(e, stamps)
                 val bg = o.lastIndexOf("[bg:")
                 if (bg >= 0) o = o.substring(0, bg)
-                n += writersOn(WORD_STAMP.replace(o, ""))
+                n += writersOn(without(o, wordStamps(o)))
             }
         }
         return dedup(n)
@@ -438,8 +523,9 @@ object LyricsParse {
                     for (item in children(t).filterIsInstance<Element>()) {
                         val key = attr(item, "for") ?: attr(t, "for") ?: continue
                         val txt = spanText(item)
-                        if (lang == null || txt.isEmpty()) continue
-                        for (i in keys[key].orEmpty()) lines[i].translations[lang] = txt
+                        if (lang == null || txt.isBlank()) continue
+                        // Two in one language: the first is shown.
+                        for (i in keys[key].orEmpty()) lines[i].translations.putIfAbsent(lang, txt)
                     }
                 }
             }

@@ -30,4 +30,8 @@
     <string name="change_settings">Change settings</string>
     <string name="artist_empty">Nothing here yet</string>
     <string name="artist_empty_line">There are no songs or albums on this page.</string>
+    <!-- The Library with no network: what it shows, and when there is nothing of that kind on the phone. -->
+    <string name="offline_downloads">You\'re offline. These are your downloads.</string>
+    <string name="offline_nothing_title">Nothing downloaded here</string>
+    <string name="offline_nothing_line">You\'re offline. Check your connection.</string>
 </resources>

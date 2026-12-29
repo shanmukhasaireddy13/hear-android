@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.player.link
 
+import io.github.grapedjuice.ytmrs.link.LinkCaps
 import io.github.grapedjuice.ytmrs.link.LinkIn
 import io.github.grapedjuice.ytmrs.link.LinkKind
 import io.github.grapedjuice.ytmrs.link.LinkLedger
@@ -43,8 +44,13 @@ internal class LinkSyncing(
     /** What follows the changes of each kind. */
     private val following = HashMap<String, Job>()
 
-    /** The kinds to share with a computer now; those with something secret in them only when it is switched on for it. */
-    fun offers(secrets: Boolean): Set<String> = kinds.filter { it.ready && (secrets || !it.secret) }.mapTo(HashSet()) { it.name }
+    /** The kinds to share with a computer now: the sources, the listening history and the settings only when they are switched on for it. */
+    fun offers(c: Computer): Set<String> = kinds.filter { it.ready && when (it.name) {
+        LinkCaps.SOURCES -> c.shareSources
+        LinkCaps.PLAYS -> c.sharePlays
+        LinkCaps.SETTINGS -> c.shareSettings
+        else -> true
+    } }.mapTo(HashSet()) { it.name }
 
     /** Follows what is changed here in the kinds of these [names] and no others. On the main thread. */
     fun follow(names: Set<String>) {
@@ -58,6 +64,9 @@ internal class LinkSyncing(
             }
         }
     }
+
+    /** Everything that syncs is looked through and told to the computers now, as at a first meeting. */
+    suspend fun syncNow() = withContext(disk) { turn.withLock { opened()?.refresh() } }
 
     /** Keeps things the same with [peer], called [name], until its session ends. [inbox] brings what it says about them. */
     suspend fun serve(peer: LinkSync.Peer, name: () -> String, inbox: ReceiveChannel<LinkIn>) = withContext(disk) {
@@ -78,9 +87,9 @@ internal class LinkSyncing(
         }
     }
 
-    /** The sources are shared with no computer any more: when they changed is of no use to the next one. */
-    suspend fun forgetSecrets() = withContext(disk) {
-        turn.withLock { opened()?.forget(secret) }
+    /** These kinds are shared with no computer any more: when they changed is of no use to the next one. */
+    suspend fun unshared(names: Set<String>) = withContext(disk) {
+        turn.withLock { opened()?.forget(names) }
     }
 
     /** No computer is left: when things changed is of no use to the next one, which starts anew. */

@@ -139,9 +139,10 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
         // Source.
         val set = (song.load as? Load.Ready)?.value
         val sources = set?.let { order.available(it) }.orEmpty()
-        Text(
+        val around = Modifier.padding(top = 12.dp, bottom = 4.dp)
+        if (LocalSpec.current.style == LookStyle.Material) SheetGroupTitle(stringResource(R.string.source), around) else Text(
             stringResource(R.string.source).uppercase(java.util.Locale.US), color = Ytm.dim, style = tight(12.sp, FontWeight.Bold),
-            letterSpacing = 0.06.em, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+            letterSpacing = 0.06.em, modifier = around,
         )
         if (sources.isNotEmpty()) {
             for (s in sources) {
@@ -155,7 +156,7 @@ fun LyricsOptionsSheet(ui: Ui, state: PlayerState) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(sourceName(s.provider, s.sync, sources.count { it.provider.family() == s.provider.family() } > 1), color = Ytm.text, style = tight(14.5.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-                    SyncBadge(s.sync, Ytm.text)
+                    SyncBadge(s.sync, s.provider, Ytm.text)
                 }
             }
         }
@@ -198,7 +199,7 @@ private fun LyricsLookSheet(ui: Ui) {
             }
             Column {
                 SmallLabel(stringResource(R.string.lyrics_motion))
-                Segmented(lyricsMotions().mapIndexed { i, l -> l to i }, o.motion.ordinal) { v -> set { it.copy(motion = LyricsMotion.entries[v]) } }
+                Segmented(lyricsMotions().mapIndexed { i, l -> l to LyricsLook.MOTIONS[i] }, LyricsLook.offered(o.motion)) { v -> set { it.copy(motion = v) } }
             }
             FlowRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.lyrics_dim_far), o.dimFar) { set { it.copy(dimFar = !it.dimFar) } }
@@ -225,7 +226,7 @@ internal fun lyricsWeights(): List<String> = listOf(R.string.lyrics_weight_mediu
 internal fun lyricsSpacings(): List<String> = listOf(R.string.lyrics_spacing_tight, R.string.lyrics_spacing_normal, R.string.lyrics_spacing_wide).map { stringResource(it) }
 
 @Composable
-internal fun lyricsMotions(): List<String> = listOf(R.string.lyrics_motion_glide, R.string.lyrics_motion_spring, R.string.lyrics_motion_fade).map { stringResource(it) }
+internal fun lyricsMotions(): List<String> = LyricsLook.MOTIONS.map { stringResource(if (it == LyricsMotion.Fade) R.string.lyrics_motion_fade else R.string.lyrics_motion_glide) }
 
 /** A source's name; with the kind of timing after it when the same site gives more than one. */
 @Composable
@@ -234,7 +235,7 @@ private fun sourceName(provider: LyricsProvider, sync: LyricsSync, shared: Boole
     if (!shared) return name
     return stringResource(
         when (sync) {
-            LyricsSync.Word -> R.string.source_word
+            LyricsSync.Word -> if (provider.syllable) R.string.source_syllable else R.string.source_word
             LyricsSync.Line -> R.string.source_synced
             LyricsSync.None -> R.string.source_plain
         },
@@ -255,7 +256,7 @@ internal fun LyricsProvider.family(): Int = when (this) {
     LyricsProvider.LegatoSynced -> R.string.source_legato
     LyricsProvider.OriginalRetimed -> R.string.source_original
     LyricsProvider.LrclibSynced, LyricsProvider.LrclibPlain -> R.string.source_lrclib
-    LyricsProvider.YoutubePlain -> R.string.source_youtube
+    LyricsProvider.YoutubeSynced, LyricsProvider.YoutubePlain -> R.string.source_youtube
     LyricsProvider.NeteaseWord, LyricsProvider.NeteaseSynced, LyricsProvider.NeteasePlain -> R.string.source_netease
     LyricsProvider.LocalSynced, LyricsProvider.LocalPlain -> R.string.source_file
 }

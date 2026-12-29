@@ -23,7 +23,7 @@ class ListenLogTest {
         dir.deleteRecursively()
     }
 
-    private fun log(max: Long = ListenLog.MAX_BYTES) = ListenLog({ dir }, max) { 9_000 }
+    private fun log(max: Long = ListenLog.MAX_BYTES, now: Long = 9_000) = ListenLog({ dir }, max) { now }
 
     private fun play(id: String, at: Long, heard: Long = 100_000, end: PlayEnd = PlayEnd.Done) = Play(
         song = Track(
@@ -176,6 +176,86 @@ class ListenLogTest {
         // From before it was cleared, or after.
         assertEquals(1, l.merge(listOf(play("a", 1_000), play("c", 9_500))))
         assertEquals(listOf("c"), l.read().plays.map { it.song.id })
+    }
+
+    @Test
+    fun aComputersBacklogNeverPushesThePhonesOwnOut() {
+        // Long enough after them all for none to be recent.
+        val l = log(max = 20_000, now = 10_000_000_000)
+        var own = 0
+        while (file.length() < 12_000) l.finish(play("o${++own}", 1_000_000L + own))
+        // Older than the phone's own, and far more than fits.
+        val theirs = (1..200).map { play("c$it", it * 1_000L) }
+        val came = l.mergeWithin(theirs)!!
+        assertTrue(came in 1..199)
+        assertTrue(file.length() <= 15_000)
+        val ids = l.read().plays.map { it.song.id }
+        assertEquals((200 - came + 1..200).map { "c$it" } + (1..own).map { "o$it" }, ids)
+        // Full: no more of them come in, and nothing goes.
+        assertEquals(0, l.mergeWithin(theirs))
+        assertEquals(ids, l.read().plays.map { it.song.id })
+    }
+
+    @Test
+    fun aLogPastThreeQuartersStillTakesAComputersRecentPlay() {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_000 * day
+        val l = log(max = 20_000, now = now)
+        var own = 0
+        while (file.length() <= 15_000) l.finish(play("o${++own}", now - 2 * day + own))
+        assertEquals(1, l.mergeWithin(listOf(play("lastYear", now - 365 * day), play("yesterday", now - day))))
+        val ids = l.read().plays.map { it.song.id }
+        assertTrue("yesterday" in ids)
+        assertFalse("lastYear" in ids)
+        assertEquals(own + 1, ids.size)
+        // Past the size, a recent one still counts as new, and the oldest go.
+        var more = 0
+        while (file.length() + 1_000 <= 20_000) l.finish(play("m${++more}", now - day + more))
+        assertEquals(5, l.mergeWithin((1..5).map { play("r$it", now - 1_000 + it) }))
+        assertTrue(file.length() <= 15_000)
+        assertEquals("r5", l.read().plays.last().song.id)
+    }
+
+    @Test
+    fun aTrimLetsThoseGoThatStartedFirstWhereverTheyAre() {
+        val l = log(max = 20_000)
+        var newer = 0
+        while (file.length() < 12_000) l.finish(play("n${++newer}", 1_000_000L + newer))
+        // Older ones, added last and past the size.
+        l.merge((1..40).map { play("c$it", it * 1_000L) })
+        assertTrue(file.length() <= 15_000)
+        val ids = l.read().plays.map { it.song.id }
+        assertEquals((1..newer).map { "n$it" }, ids.takeLast(newer))
+        val older = ids.dropLast(newer)
+        assertTrue(older.size in 1..39)
+        assertEquals((40 - older.size + 1..40).map { "c$it" }, older)
+    }
+
+    @Test
+    fun whatWasClearedOrRemovedIsStillSaidAfterATrim() {
+        val l = log(max = 20_000)
+        l.finish(play("a", 1_000))
+        l.clear()
+        l.finish(play("gone", 10_000))
+        l.remove(setOf(PlayKey(10_000, "gone")))
+        // A later clearing, not on the first line.
+        file.appendText("{\"cleared_ms\":9500}\n")
+        for (i in 1..100) l.finish(play("s$i", 20_000L + i))
+        assertTrue(file.length() <= 20_000)
+        val back = l.read()
+        assertEquals(9_500, back.clearedMs)
+        assertEquals(setOf(PlayKey(10_000, "gone")), back.removed)
+        assertEquals("s100", back.plays.last().song.id)
+        assertTrue(file.readText().startsWith("{\"cleared_ms\":9500}\n"))
+    }
+
+    @Test
+    fun aBackupsPlaysAllComeInWithoutARoomLimit() {
+        val l = log(max = 20_000)
+        var own = 0
+        while (file.length() < 15_000) l.finish(play("o${++own}", 1_000_000L + own))
+        assertEquals(3, l.merge((1..3).map { play("c$it", it * 1_000L) }))
+        assertEquals(own + 3, l.read().plays.size)
     }
 
     @Test

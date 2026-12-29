@@ -68,6 +68,9 @@ interface LinkKind {
      */
     val settles: Boolean
 
+    /** The most items of it that are kept ([LinkLedger.MAX_ITEMS] is the least). */
+    val limit: Long get() = LinkLedger.MAX_ITEMS.toLong()
+
     /**
      * There is something private in it: it is shared only with the computers it is switched on
      * for, and its ledger is kept with the secrets.
@@ -211,7 +214,7 @@ class LinkSync(
         when (m) {
             is LinkIn.Items -> {
                 val k = shared(peer, m.kind) ?: return
-                val ids = ledger.wanted(k.name, m.times, now(), k.deletions, k.settles, peer.since(k.name))
+                val ids = ledger.wanted(k.name, m.times, now(), k.deletions, k.settles, peer.since(k.name), k.limit)
                 if (ids.isNotEmpty()) LinkWire.get(k.name, ids).forEach(peer.send)
             }
             is LinkIn.Get -> {
@@ -227,11 +230,21 @@ class LinkSync(
         }
     }
 
+    /** Tells every computer that is connected all there is of every kind it shares, as at a first meeting, and what changed here is looked at. */
+    suspend fun refresh() {
+        for (p in peers.toList()) {
+            look(p.shares, not = p)
+            for (k in kinds.values) {
+                if (k.name in p.shares) LinkWire.list(k.name, ledger.times(k.name, k.deletions, since = p.since(k.name))).forEach(p.send)
+            }
+        }
+    }
+
     private fun shared(peer: Peer, kind: String): LinkKind? = kinds[kind]?.takeIf { kind in peer.shares }
 
     private suspend fun take(peer: Peer, k: LinkKind, items: List<SyncItem>) {
         val since = peer.since(k.name)
-        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now(), gone = it.data == null, deletions = k.deletions, since = since) }
+        val due = items.filter { (it.data != null || k.deletions) && ledger.takes(k.name, it.id, it.at, now(), gone = it.data == null, deletions = k.deletions, since = since, limit = k.limit) }
         if (due.isEmpty()) return
         k.prepare(due)
         // It may be gone by now, or no longer share this.
@@ -252,7 +265,7 @@ class LinkSync(
         val new = HashSet<String>()
         var taken = 0
         for (item in items) {
-            if (!ledger.takes(k.name, item.id, item.at, now(), gone = item.data == null, new.size, k.deletions, since)) continue
+            if (!ledger.takes(k.name, item.id, item.at, now(), gone = item.data == null, new.size, k.deletions, since, k.limit)) continue
             // Both had it from before they synced: settled here, with the time it is settled at.
             val first = item.data != null && ledger.unsettled(k.name, item.id, item.at, since)
             val what = k.take(item.id, item.data, first)

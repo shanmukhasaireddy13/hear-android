@@ -209,6 +209,33 @@ object AccountParse {
         else -> null
     }
 
+    /** Every value under [key], anywhere in [v]. */
+    private fun findAll(v: JsonElement?, key: String): List<JsonElement> = when (v) {
+        is JsonObject -> v.flatMap { (k, y) -> if (k == key) listOf(y) + findAll(y, key) else findAll(y, key) }
+        is kotlinx.serialization.json.JsonArray -> v.flatMap { findAll(it, key) }
+        else -> emptyList()
+    }
+
+    /**
+     * Whether `account/account_menu` is a Music Premium member's: signed in, with "Paid
+     * memberships" (icon `MONETIZATION_ON`, browse id `SPmemberships`, `/paid_memberships`) and no
+     * "Get Music Premium" offer (icon `UNLIMITED`, browse id `SPunlimited`, `/music_premium`).
+     * Told by ids and icons, never by the translated titles. Both count: a country without Music
+     * Premium has no offer either. Null when [v] isn't an account menu at all.
+     */
+    fun musicPremium(v: JsonElement?): Boolean? {
+        if (findKey(v, "multiPageMenuRenderer") == null) return null
+        if (findKey(v, "activeAccountHeaderRenderer") == null) return false
+        val icons = findAll(v, "compactLinkRenderer").map { it["icon"]["iconType"].str }
+        val browse = findAll(v, "browseEndpoint")
+        val urls = findAll(v, "url").mapNotNull { it.str }
+        fun links(id: String, path: String) =
+            browse.any { it["browseId"].str == id || it["canonicalBaseUrl"].str?.startsWith(path) == true } || urls.any { path in it }
+        val offer = "UNLIMITED" in icons || links("SPunlimited", "/music_premium")
+        val member = "MONETIZATION_ON" in icons || links("SPmemberships", "/paid_memberships")
+        return member && !offer
+    }
+
     private fun plain(v: JsonElement?): String? =
         (v["simpleText"].str ?: Parse.text(v))?.trim()?.takeIf { it.isNotEmpty() }
 

@@ -1,5 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.KeptLyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricLine
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
@@ -14,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.zip.GZIPOutputStream
 import kotlin.random.Random
 
 class LyricsCacheFilesTest {
@@ -49,6 +52,57 @@ class LyricsCacheFilesTest {
         assertNull(c.get("old"))
         c.put("new", set("la"))
         assertEquals(listOf("new.json.gz"), tmp.root.list()!!.toList())
+    }
+
+    private fun of(vararg from: LyricsProvider) = LyricsSet(from.map { Lyrics(listOf(LyricLine(1000, 2000, "la")), it.sync, it) })
+
+    /** What the app before this one left. */
+    private fun older(id: String, set: LyricsSet) = GZIPOutputStream(File(tmp.root, "$id.json.gz").outputStream()).use {
+        it.write(InnerTube.json.encodeToString(KeptLyrics.serializer(), KeptLyrics(id, now, set, 1)).encodeToByteArray())
+    }
+
+    @Test
+    fun `what version 1 kept is looked up again, unless the song shows its words timed`() {
+        older("words", of(LyricsProvider.BetterRich, LyricsProvider.YoutubePlain))
+        older("lines", of(LyricsProvider.LrclibSynced))
+        older("plain", of(LyricsProvider.YoutubePlain))
+        older("none", LyricsSet())
+        assertNotNull(cache().get("words"))
+        for (id in listOf("lines", "plain", "none")) assertNull(cache().get(id))
+        // It goes by what the listener sees.
+        assertNull(DiskLyricsCache({ tmp.root }, shown = { _, set -> set.get(LyricsProvider.YoutubePlain) }) { now }.get("words"))
+    }
+
+    @Test
+    fun `what version 1 kept can be shown until there is something newer`() {
+        older("lines", of(LyricsProvider.LrclibSynced))
+        older("plain", of(LyricsProvider.YoutubePlain))
+        older("none", LyricsSet())
+        // Neither a look nor clearing out takes it away.
+        assertNull(cache().get("lines"))
+        cache().put("new", set("la"))
+        assertEquals(of(LyricsProvider.LrclibSynced), cache().older("lines"))
+        assertNull(cache().older("none"))
+        assertNull(cache().older("never"))
+        cache().put("lines", set("newer"))
+        assertEquals(set("newer"), cache().get("lines"))
+        // But not for longer than any other.
+        now += 28 * day
+        assertNull(cache().older("plain"))
+        cache().put("last", set("la"))
+        assertEquals(listOf("last.json.gz"), tmp.root.list()!!.toList())
+    }
+
+    @Test
+    fun `lyrics picked by hand or read from a file last over a new version`() {
+        val file = LyricsSet(of(LyricsProvider.LocalSynced).sources, chosen = true)
+        val pick = LyricsSet(of(LyricsProvider.LrclibPlain).sources, chosen = true)
+        older("file", file)
+        older("pick", pick)
+        now += 365 * day
+        val own = OwnLyrics({ tmp.root }) { now }
+        assertEquals(file, own.get("file"))
+        assertEquals(pick, own.get("pick"))
     }
 
     @Test

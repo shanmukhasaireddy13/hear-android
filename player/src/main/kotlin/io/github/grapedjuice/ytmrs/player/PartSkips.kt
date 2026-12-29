@@ -184,7 +184,8 @@ internal class SkipPart(private val services: YtmServices, private val main: Han
         }
         when (
             val step = PartRules.next(
-                PartRules.trusted(segments, services.audio.none), player.currentPosition / 1000.0, duration / 1000.0,
+                // A video playing from its song's download is that recording, as an audio provider's file might be.
+                PartRules.trusted(segments, services.audio.none && services.offline.playable(item.mediaId)?.song == null), player.currentPosition / 1000.0, duration / 1000.0,
                 player.playbackParameters.speed, left, services.abRepeat.stretch(),
             )
         ) {

@@ -41,8 +41,12 @@
 
     <!-- Settings › Computer: the row and its page. -->
     <string name="link_page">Computer</string>
+    <!-- What the search in Settings calls the switch "Same settings as (computer)". -->
+    <string name="find_share_settings">Same settings as a computer</string>
     <!-- What the search in Settings calls the switch "Share my sources with (computer)". -->
     <string name="find_share_sources">Share my sources with a computer</string>
+    <!-- What the search in Settings calls the switch "Share my listening history with (computer)". -->
+    <string name="find_share_plays">Share my listening history with a computer</string>
     <string name="link_row">Control Hear on your computer, and keep the two in sync</string>
     <string name="link_page_note">Control Hear on your computer, move the music between them and keep them in sync. Both need to be on the same network.</string>
     <string name="link_connected">Connected</string>
@@ -52,11 +56,24 @@
     <string name="link_kind_sound">equalizer and normalization</string>
     <string name="link_kind_hidden">hidden songs and artists</string>
     <string name="link_kind_sources">sources</string>
-    <string name="link_syncs_note">The equalizer, normalization, and hidden songs and artists are kept the same while the two are connected: the latest change counts.</string>
+    <string name="link_kind_plays">listening history</string>
+    <string name="link_kind_settings">playback and list settings</string>
+    <string name="link_sync_now">Sync now</string>
+    <string name="link_synced">Everything that syncs with %1$s was looked through</string>
+    <string name="link_syncs_note">The equalizer, normalization, and hidden songs and artists are kept the same while the two are connected: the latest change counts. The listening history is too, once sharing it is turned on here and on the computer.</string>
+    <string name="link_share_settings">Same settings as %1$s</string>
+    <string name="link_share_settings_detail">Autoplay, gapless, crossfade, skipping silence, hiding explicit songs and the like: change one on either, and it changes on the other. Computers that have this on share them through this phone.</string>
+    <string name="link_share_settings_off">When you turn it on, this phone takes the settings of %1$s.</string>
+    <string name="link_share_settings_there">Hear on %1$s is too old for this: update it.</string>
     <string name="link_share_sources">Share my sources with %1$s</string>
     <string name="link_share_sources_detail">Sends your sources\' addresses, with any key in them, to %1$s over the encrypted connection.</string>
     <string name="link_share_sources_off">It\'s off until you turn it on, here and on %1$s, because anyone who has an address can use that source.</string>
     <string name="link_share_sources_there">Turn it on in Hear on %1$s too.</string>
+    <string name="link_share_plays">Share my listening history with %1$s</string>
+    <string name="link_share_plays_detail">Sends the plays of your history to %1$s, and takes its own in, over the encrypted connection.</string>
+    <string name="link_share_plays_off">It\'s off until you turn it on, here and on %1$s, because a history joined with another one is hard to take apart again.</string>
+    <string name="link_share_plays_there">Turn it on in Hear on %1$s too.</string>
+    <string name="link_share_plays_keep_off">Keep listening history is off, so nothing is noted here and nothing comes in.</string>
     <plurals name="link_share_sources_left_out">
         <item quantity="one">%1$d source on this phone itself is left out.</item>
         <item quantity="other">%1$d sources on this phone itself are left out.</item>

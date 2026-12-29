@@ -195,7 +195,7 @@ private fun ResultRow(lyrics: Lyrics, onClick: () -> Unit) {
             Text(stringResource(lyrics.provider.family()), color = Ytm.text, style = tight(15.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(pluralStringResource(R.plurals.lyrics_lines, sung.size, sung.size), color = Ytm.dim, fontSize = 12.5.sp)
             Spacer(Modifier.width(8.dp))
-            SyncBadge(lyrics.sync, Ytm.text)
+            SyncBadge(lyrics.sync, lyrics.provider, Ytm.text)
         }
         Text(
             sung.take(3).joinToString("\n") { LyricsTiming.lineText(it) }, color = Ytm.dim, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,

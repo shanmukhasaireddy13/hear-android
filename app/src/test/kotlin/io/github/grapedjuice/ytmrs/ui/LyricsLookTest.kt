@@ -32,5 +32,15 @@ class LyricsLookTest {
         assertEquals(1f, LyricsLook.SPACINGS[o.spacing], 0f)
         assertEquals(LyricsMotion.Glide, o.motion)
         assertTrue(!o.dimFar)
+        assertEquals(0.30f, LyricsLook.UNSUNG, 0f)
+    }
+
+    @Test
+    fun `a movement saved before reads as one that is offered`() {
+        // Saved by place, so the places stay.
+        assertEquals(listOf(LyricsMotion.Glide, LyricsMotion.Spring, LyricsMotion.Fade), LyricsMotion.entries.toList())
+        assertEquals(listOf(LyricsMotion.Glide, LyricsMotion.Fade), LyricsLook.MOTIONS)
+        assertEquals(LyricsMotion.Glide, LyricsLook.offered(LyricsMotion.Spring))
+        for (motion in LyricsLook.MOTIONS) assertEquals(motion, LyricsLook.offered(motion))
     }
 }

@@ -15,6 +15,13 @@ class TempoTest {
     }
 
     @Test
+    fun silenceIsNotSkippedInAJam() {
+        assertTrue(Tempo.skipSilence(on = true, inJam = false))
+        assertFalse(Tempo.skipSilence(on = true, inJam = true))
+        assertFalse(Tempo.skipSilence(on = false, inJam = false))
+    }
+
+    @Test
     fun keepingThePitchChangesOnlyTheSpeed() {
         assertEquals(Tempo.Params(1.25f, 1f), Tempo.params(true, false, 1.25f, keepPitch = true, transpose = 0))
         // Off, the pitch goes with the speed, like a record.

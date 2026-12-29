@@ -1,6 +1,8 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
@@ -10,19 +12,25 @@ import kotlinx.coroutines.launch
 const val BIG_DOWNLOAD = 100
 
 /**
- * Downloads [tracks], as part of the album or playlist [listId] when given. More than
+ * Downloads [tracks], as part of the album or playlist [listId] when given; [about] is that
+ * list's card, and [tracks] then all of it, for its record. More than
  * [BIG_DOWNLOAD] songs ask first. Uploads download only signed in (only the account plays
  * them): signed out they are left out, and a toast says why.
  */
-fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = null) {
+fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = null, about: Card? = null) {
     val states = offline.states.value
     val signedIn = library.signedIn
     val wanted = tracks.filter { states[it.id]?.status != DownloadStatus.Done }.distinctBy { it.id }
     val todo = wanted.filter { signedIn || !it.uploaded }
     if (todo.size < wanted.size) toast(string(R.string.upload_download_needs_sign_in))
+    // A list with no songs has nothing to show later.
+    val record = about?.takeIf { tracks.isNotEmpty() }?.asDownloadedList(tracks)
+    // With every song on the phone already, the list itself is still noted.
+    if (wanted.isEmpty()) record?.let(offline.lists::put)
     if (todo.isEmpty()) return
     val go = {
         offline.download(todo, listId)
+        record?.let(offline.lists::put)
         // Off Wi-Fi with Wi-Fi only on (or on a network without internet) they wait: say so.
         val waiting = when (io.github.grapedjuice.ytmrs.player.Offline.waitingText(offline.notMet.value)) {
             null -> null
@@ -42,10 +50,17 @@ fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = nul
 
 /**
  * Puts the covers of [tracks] in the image cache, so a downloaded song shows its cover
- * offline: the one the player shows and the one a song row shows.
+ * offline: the one the player shows, a tile's and the one a song row shows.
  */
 internal fun Ui.keepCovers(tracks: List<Track>) {
-    val urls = tracks.flatMap { listOfNotNull(coverUrl(it.thumbs, 1200), coverUrl(it.thumbs, 256)) }.distinct()
+    keepImages(tracks.flatMap { listOfNotNull(coverUrl(it.thumbs, 1200), coverUrl(it.thumbs, 544), coverUrl(it.thumbs, 256)) }.distinct())
+}
+
+/** The same for a downloaded list's cover, at the sizes its card and its page use. */
+internal fun Ui.keepListCover(thumbs: List<Thumb>) =
+    keepImages(listOfNotNull(coverUrl(thumbs, 1200), coverUrl(thumbs, 544), coverUrl(thumbs, 256)).distinct())
+
+private fun Ui.keepImages(urls: List<String>) {
     if (urls.isEmpty()) return
     val loader = coil3.SingletonImageLoader.get(context)
     scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -58,10 +73,10 @@ internal fun Ui.keepCovers(tracks: List<Track>) {
 }
 
 /** Downloads every song of a list, fetched first by [all] (a playlist's beyond what is loaded). */
-fun Ui.downloadAll(listId: String?, all: suspend () -> List<Track>?) {
+fun Ui.downloadAll(listId: String?, about: Card? = null, all: suspend () -> List<Track>?) {
     scope.launch {
         val tracks = all()
-        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId)
+        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId, about = about)
     }
 }
 

@@ -30,7 +30,7 @@ static int interrupt(JSRuntime *rt, void *opaque) {
 }
 
 static void begin(Engine *e, jlong timeout_ms) {
-    // The calls run on one worker thread, but not always the one that made the runtime.
+    // Each runtime stays on one thread; its stack top is still taken afresh for every call.
     JS_UpdateStackTop(e->rt);
     e->deadline_ms = timeout_ms > 0 ? now_ms() + timeout_ms : 0;
 }

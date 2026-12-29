@@ -116,7 +116,7 @@ private fun ComputerPage(model: AppModel) {
     }
 }
 
-/** One paired computer: how it stands, what is kept the same, sharing the sources with it, and forgetting it. */
+/** One paired computer: how it stands, what is kept the same, sharing the settings, the sources and the history with it, and forgetting it. */
 @Composable
 private fun ComputerGroup(model: AppModel, c: ComputerState) {
     val ui = LocalUi.current
@@ -125,6 +125,7 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
     val name = c.computer.name
     val addresses = c.computer.addresses
     val sources by model.services.sources.list.list.collectAsState()
+    val keep by model.services.listening.keep.collectAsState()
     Group(name) {
         val status = if (c.on) R.string.link_connected else if (c.trying) R.string.link_connecting else R.string.link_off
         val trouble = computerTrouble(c).takeIf { !c.on && !c.trying }
@@ -139,7 +140,24 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
         val kinds = KINDS.filter { (cap, _) -> cap in c.caps }.map { (_, text) -> stringResource(text) }
         if (kinds.isNotEmpty()) {
             Divider()
-            Service(stringResource(R.string.link_in_sync), kinds.joinToString(", ").replaceFirstChar { it.uppercase() }) {}
+            Service(stringResource(R.string.link_in_sync), kinds.joinToString(", ").replaceFirstChar { it.uppercase() }) {
+                if (c.on) SheetButton(stringResource(R.string.link_sync_now), filled = false, enabled = true) { link.syncNow() }
+            }
+        }
+        Divider()
+        Box(Modifier.found(stringResource(R.string.find_share_settings))) {
+            Toggle(
+                stringResource(R.string.link_share_settings, name),
+                listOfNotNull(
+                    stringResource(R.string.link_share_settings_detail),
+                    when {
+                        !c.computer.shareSettings -> stringResource(R.string.link_share_settings_off, name)
+                        c.on && LinkCaps.SETTINGS !in c.caps -> stringResource(R.string.link_share_settings_there, name)
+                        else -> null
+                    },
+                ).joinToString(" "),
+                c.computer.shareSettings,
+            ) { link.shareSettings(id, it) }
         }
         Divider()
         val left = sources.count { onThisPhone(it.url) }
@@ -156,6 +174,22 @@ private fun ComputerGroup(model: AppModel, c: ComputerState) {
             Toggle(stringResource(R.string.link_share_sources, name), words.joinToString(" "), c.computer.shareSources) { link.shareSources(id, it) }
         }
         Divider()
+        Box(Modifier.found(stringResource(R.string.find_share_plays))) {
+            Toggle(
+                stringResource(R.string.link_share_plays, name),
+                listOfNotNull(
+                    stringResource(R.string.link_share_plays_detail, name),
+                    when {
+                        !keep -> stringResource(R.string.link_share_plays_keep_off)
+                        !c.computer.sharePlays -> stringResource(R.string.link_share_plays_off, name)
+                        c.on && LinkCaps.PLAYS !in c.caps -> stringResource(R.string.link_share_plays_there, name)
+                        else -> null
+                    },
+                ).joinToString(" "),
+                c.computer.sharePlays,
+            ) { link.sharePlays(id, it) }
+        }
+        Divider()
         NavRow(Icons.Trash, stringResource(R.string.link_forget), null, chevron = false) {
             ui.ask(ConfirmAsk(ui.string(R.string.link_forget_ask, name), ui.string(R.string.link_forget_body, name), ui.string(R.string.link_forget)) { link.forget(id) })
         }
@@ -167,6 +201,8 @@ private val KINDS = listOf(
     LinkCaps.SOUND to R.string.link_kind_sound,
     LinkCaps.HIDDEN to R.string.link_kind_hidden,
     LinkCaps.SOURCES to R.string.link_kind_sources,
+    LinkCaps.PLAYS to R.string.link_kind_plays,
+    LinkCaps.SETTINGS to R.string.link_kind_settings,
 )
 
 /** The computers that say they are there, and a field for the address of one that isn't found. */

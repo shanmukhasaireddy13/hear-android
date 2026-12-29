@@ -54,6 +54,9 @@ object Tempo {
         return Params(s, pitch)
     }
 
+    /** Whether silence is skipped: as set ([on]), but not in a jam, where it would move one phone ahead of the rest. */
+    fun skipSilence(on: Boolean, inJam: Boolean): Boolean = on && !inJam
+
     /** Speed or transpose moved off normal. */
     fun changed(speed: Float, transpose: Int): Boolean = abs(speed - 1f) > 0.001f || transpose != 0
 

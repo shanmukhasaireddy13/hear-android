@@ -65,12 +65,18 @@ import io.github.grapedjuice.ytmrs.ui.openInBrowser
 import io.github.grapedjuice.ytmrs.ui.tight
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URLEncoder
 import java.util.Locale
 
 /** Whose sign-in page [SignInActivity] shows: it begins at [start], and is through on a page under [done] that left a sign-in. */
 enum class SignInSite(val start: String, val done: String, @param:StringRes val title: Int) {
     YouTube("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F", "https://music.youtube.com/", R.string.sign_in_title),
     Spotify("https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F", "https://open.spotify.com/", R.string.import_spotify_sign_in),
+    ;
+
+    /** [start], with [email] already typed in when there is one. Only Google's page has a way to be told. */
+    fun startFor(email: String?): String =
+        if (this != YouTube || email.isNullOrBlank()) start else "$start&Email=${URLEncoder.encode(email, "UTF-8")}"
 }
 
 /** What becomes of an address Spotify's sign-in page leads to. */
@@ -256,7 +262,7 @@ class SignInActivity : ComponentActivity() {
             }
         }
         // Spotify's later steps need the cookies that were just cleared, so its page begins again.
-        if (savedInstanceState == null || site == SignInSite.Spotify) view.loadUrl(site.start) else view.restoreState(savedInstanceState)
+        if (savedInstanceState == null || site == SignInSite.Spotify) view.loadUrl(site.startFor(intent.getStringExtra(EMAIL))) else view.restoreState(savedInstanceState)
         web = view
         pages++
     }
@@ -313,14 +319,15 @@ class SignInActivity : ComponentActivity() {
 
     companion object {
         private const val SITE = "site"
+        private const val EMAIL = "email"
         private const val MAX_TURNS = 3
 
         /** How many of these have a WebView now: what WebViews keep is theirs, and they wipe it as they begin and as they end. For the main thread. */
         internal var pages = 0
             private set
 
-        /** Opens the sign-in page of [site], once however often it is tapped. */
-        fun intent(context: Context, site: SignInSite): Intent =
-            Intent(context, SignInActivity::class.java).putExtra(SITE, site.name).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        /** Opens the sign-in page of [site], once however often it is tapped. [email] is filled in there ([SignInSite.startFor]). */
+        fun intent(context: Context, site: SignInSite, email: String? = null): Intent =
+            Intent(context, SignInActivity::class.java).putExtra(SITE, site.name).putExtra(EMAIL, email).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

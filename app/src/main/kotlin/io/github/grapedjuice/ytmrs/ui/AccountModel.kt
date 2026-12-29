@@ -47,6 +47,10 @@ class AccountModel(private val services: YtmServices, private val scope: Corouti
     private val _epoch = MutableStateFlow(0)
     val epoch: StateFlow<Int> = _epoch.asStateFlow()
 
+    /** The [epoch] of the saved session read late: who requests go as is the account kept here. */
+    var lateEpoch = 0
+        private set
+
     /** Messages for a toast (string resources). */
     private val _notes = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     val notes: SharedFlow<Int> = _notes.asSharedFlow()
@@ -67,7 +71,10 @@ class AccountModel(private val services: YtmServices, private val scope: Corouti
                 if (signedIn) return@collect
                 if (api.account != null) {
                     _state.value = AccountState.SignedIn(null, api.account?.pageId, emptyList())
-                    if (late > 0) _epoch.value++
+                    if (late > 0) {
+                        lateEpoch = _epoch.value + 1
+                        _epoch.value++
+                    }
                     refreshInfo()
                     startKeepAlive()
                 } else {

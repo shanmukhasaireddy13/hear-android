@@ -187,10 +187,15 @@ internal fun CoverStage(ui: Ui, state: PlayerState, queue: QueueView, geo: Playe
         swipe.displayUrl = url
     }
 
-    // On the Lyrics screen the cover sits as a 44 thumbnail at the top left.
+    // On the Lyrics screen the cover sits as a 44 thumbnail in the header, 6 past its first button, which is 40 wide.
     val lyr = ui.lyr
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
-    val thumb = with(density) { Rect(Offset(52.dp.toPx(), statusTopPx + 8.dp.toPx()), Size(44.dp.toPx(), 44.dp.toPx())) }
+    val thumbStart = lyricsBarSide() + 40.dp + 6.dp
+    val rtl = rightToLeft()
+    val thumb = with(density) {
+        val x = if (rtl) geo.screen.width - (thumbStart + 44.dp).toPx() else thumbStart.toPx()
+        Rect(Offset(x, statusTopPx + 8.dp.toPx()), Size(44.dp.toPx(), 44.dp.toPx()))
+    }
 
     // The previous and next covers, loaded at this size into the memory cache as the song
     // changes, so the card a swipe brings in has its art from its first frame.

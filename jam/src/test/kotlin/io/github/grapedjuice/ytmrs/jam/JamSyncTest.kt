@@ -155,13 +155,149 @@ class JamSyncTest {
         g.last = Tick(id, 10_000, true) to 0
         // 300 ms behind: fine.
         assertEquals(GuestStep.None, g.step(1_000, local(pos = 10_700), indexOf))
-        // 500 ms behind: seek to the host.
-        assertEquals(GuestStep.Follow(null, 12_000), g.step(2_000, local(pos = 11_500), indexOf))
+        // 500 ms behind: seek to the host, ahead by how long a seek takes.
+        assertEquals(GuestStep.Follow(null, 12_200), g.step(2_000, local(pos = 11_500), indexOf))
         // Still behind a second later (the seek is landing): left alone.
         assertEquals(GuestStep.None, g.step(3_000, local(pos = 12_400), indexOf))
-        assertEquals(GuestStep.Follow(null, 15_000), g.step(5_000, local(pos = 14_400), indexOf))
+        assertEquals(GuestStep.Follow(null, 15_200), g.step(5_000, local(pos = 14_400), indexOf))
         // Buffering: nothing until it plays.
         assertEquals(GuestStep.None, g.step(9_000, local(buffering = true, pos = 0), indexOf))
+    }
+
+    /** A guest on the host's song, opened and started: the host is at 10 s at local 0. */
+    private fun following(): GuestSync {
+        val g = GuestSync()
+        g.last = Tick(id, 10_000, true) to 0
+        g.step(0, local(vid = "other"), indexOf)
+        g.started(0)
+        return g
+    }
+
+    @Test
+    fun aCheckSeeksWhenTheSongPlayingHereFallsBehind() {
+        val g = following()
+        assertEquals(GuestStep.None, g.check(1_000, local(pos = 10_700)))
+        assertEquals(GuestStep.Follow(null, 14_200), g.check(4_000, local(pos = 12_000)))
+    }
+
+    @Test
+    fun aCheckOnlySeeksTheOpenedSongPlayingWithAPlayingHost() {
+        val g = following()
+        assertEquals(GuestStep.None, g.check(5_000, local(vid = "other", pos = 0)))
+        assertEquals(GuestStep.None, g.check(5_000, local(idle = true)))
+        assertEquals(GuestStep.None, g.check(5_000, local(buffering = true)))
+        assertEquals(GuestStep.None, g.check(5_000, local(playing = false)))
+        g.notOpened()
+        assertEquals(GuestStep.None, g.check(5_000, local()))
+        val h = following()
+        h.last = Tick(id, 10_000, false) to 0
+        assertEquals(GuestStep.None, h.check(5_000, local()))
+        h.reset()
+        assertEquals(GuestStep.None, h.check(5_000, local()))
+    }
+
+    @Test
+    fun aSeekAimsAheadByTheQuickerOfTheLastTwo() {
+        val g = following()
+        fun seek(t: Long, took: Long) {
+            assertIs<GuestStep.Follow>(g.step(t, local(pos = 0), indexOf))
+            g.landed(t + 10, local(buffering = true))
+            g.landed(t + took, local())
+        }
+        seek(1_000, 1_500)
+        // One slow seek: still the quick one.
+        assertEquals(200, g.seekMs)
+        seek(5_000, 1_200)
+        assertEquals(1_200, g.seekMs)
+        assertEquals(GuestStep.Follow(null, 20_000 + 1_200), g.step(10_000, local(pos = 0), indexOf))
+        // Never more than 4 s.
+        g.landed(70_000, local())
+        seek(80_000, 60_000)
+        assertEquals(4_000, g.seekMs)
+        // A paused host is not moving: no lead.
+        g.last = Tick(id, 30_000, false) to 200_000
+        assertEquals(GuestStep.Follow(false, 30_000), g.step(200_000, local(pos = 0), indexOf))
+    }
+
+    /** After [forget], the 2 s until the song plays are not taken for a seek's. */
+    private fun assertForgotten(forget: (GuestSync) -> Unit) {
+        val g = following()
+        repeat(2) { n ->
+            val t = 10_000L * n
+            g.last = Tick(id, 10_000, true) to t
+            assertIs<GuestStep.Follow>(g.step(t + 1_000, local(pos = 0), indexOf))
+            forget(g)
+            g.landed(t + 3_000, local())
+        }
+        assertEquals(200, g.seekMs)
+    }
+
+    @Test
+    fun aHostPauseForgetsASeekBeingTimed() = assertForgotten {
+        it.last = Tick(id, 10_000, false) to 0
+        it.step(1_100, local(buffering = true), indexOf)
+    }
+
+    @Test
+    fun anotherSongForgetsASeekBeingTimed() = assertForgotten { it.landed(1_100, local(vid = "other")) }
+
+    @Test
+    fun aResetForgetsASeekBeingTimed() = assertForgotten { it.reset(); it.last = Tick(id, 10_000, true) to 0 }
+
+    @Test
+    fun aHeldOpenForgetsASeekBeingTimed() = assertForgotten { it.notOpened() }
+
+    @Test
+    fun aSeekOvertakenByACallOrASoundIsNotTimed() =
+        // Ready, play still wanted, but nothing heard: what the app says then is not playing.
+        assertForgotten { it.landed(1_500, local(playing = false)) }
+
+    @Test
+    fun aCheckThatDoesNotHelpWaitsLongerEachTime() {
+        val g = following()
+        fun seeksAt(from: Long, to: Long) = (from..to step 250).filter { g.check(it, local(pos = 0)) != GuestStep.None }
+        // 3, 6, 12 and then every 15 s.
+        assertEquals(listOf(250L, 3_250L, 9_250L, 21_250L, 36_250L, 51_250L), seeksAt(250, 60_000))
+        // In step again: back to 3 s.
+        g.check(60_000, local(pos = 70_000))
+        assertEquals(listOf(70_000L, 73_000L), seeksAt(70_000, 75_000))
+    }
+
+    @Test
+    fun theHostsWordStillSeeksAfter3sWhileChecksWaitLonger() {
+        val g = following()
+        g.check(1_000, local(pos = 0))
+        g.check(4_000, local(pos = 0))
+        assertEquals(GuestStep.None, g.check(7_500, local(pos = 0)))
+        assertIs<GuestStep.Follow>(g.step(7_500, local(pos = 0), indexOf))
+    }
+
+    @Test
+    fun noSeekNearTheSongsEndWhileTheHostPlays() {
+        val g = following()
+        val end = { pos: Long -> local(pos = pos).copy(durationMs = 20_000) }
+        // The host at 21 s of 20: nothing to seek to.
+        assertEquals(GuestStep.None, g.check(11_000, end(0)))
+        assertEquals(GuestStep.None, g.step(11_000, end(0), indexOf))
+        // Paused, the host is not moving on.
+        g.last = Tick(id, 19_500, false) to 12_000
+        assertEquals(GuestStep.Follow(false, 19_500), g.step(15_000, end(0), indexOf))
+        // Well short of the end it seeks as ever.
+        assertIs<GuestStep.Follow>(following().check(7_000, end(0)))
+    }
+
+    @Test
+    fun aPauseWhileLoadingIsNotCountedAsLoadTime() {
+        for (buffering in listOf(true, false)) {
+            val g = GuestSync()
+            g.last = Tick(id, 0, true) to 0
+            assertIs<GuestStep.Open>(g.step(0, local(vid = "other"), indexOf))
+            g.last = Tick(id, 300, false) to 300
+            assertEquals(GuestStep.Follow(false, null), g.step(300, local(buffering = buffering, pos = 300), indexOf))
+            assertNull(g.loadStarted)
+            assertNull(g.started(9_000))
+            assertEquals(800, g.loadMs)
+        }
     }
 
     @Test

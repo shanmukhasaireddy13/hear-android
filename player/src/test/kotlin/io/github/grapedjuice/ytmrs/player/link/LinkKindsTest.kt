@@ -1,5 +1,8 @@
 package io.github.grapedjuice.ytmrs.player.link
 
+import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Stored
 import io.github.grapedjuice.ytmrs.innertube.sources.AddError
@@ -18,6 +21,9 @@ import io.github.grapedjuice.ytmrs.player.EqSound
 import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.HiddenArtist
 import io.github.grapedjuice.ytmrs.player.Normalization
+import io.github.grapedjuice.ytmrs.player.Play
+import io.github.grapedjuice.ytmrs.player.PlayEnd
+import io.github.grapedjuice.ytmrs.player.PlayJson
 import io.github.grapedjuice.ytmrs.player.sources.SourceList
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +99,119 @@ class LinkKindsTest {
         assertEquals("Kept", state.value.titles[song])
         assertEquals(HiddenArtist("One", "UC1"), state.value.artists["UC1"])
         assertEquals(before["s:$song"], kind.items()["s:$song"])
+    }
+
+    // ------------------------------------------------------------------ plays
+
+    private fun play(id: String = song, at: Long = 5, heard: Long = 100_000) = Play(
+        // The song's length in seconds, as one line of the log keeps it: reading one back
+        // knows no more than that.
+        song = Track(id, "Song $id", artists = listOf(Link("Artist"), Link("Other", "UC2")), duration = 200),
+        startedMs = at,
+        utcOffsetMin = 60,
+        heardMs = heard,
+        lengthMs = 200_000,
+        ended = PlayEnd.Done,
+    )
+
+    @Test
+    fun `plays go over by when they started and their song`() = runBlocking {
+        val keep = MutableStateFlow(true)
+        val changes = MutableStateFlow(0)
+        val log = mutableListOf(play(), play(other))
+        val kind = PlaysKind(keep, changes, { log.toList() }, { log.addAll(it); it.size })
+        assertTrue(kind.ready)
+        assertEquals(PlaysKind.MAX_PLAYS, kind.limit)
+        assertEquals(setOf("p:5:$song", "p:5:$other"), kind.items().keys)
+        // The line is the one the computer's own export writes, and what it reads back.
+        assertEquals(PlayJson.encode(play()), kind.data("p:5:$song"))
+        assertNull(kind.data("p:6:$song"))
+        // What comes in is the play its id says it is; another is no use here.
+        val taken = kind.message(
+            SyncItem("p:6:$song", 5, PlayJson.encode(play(at = 6))),
+            SyncItem("p:5:$other", 5, PlayJson.encode(play(other))),
+            SyncItem("p:5:$song", 5, json("{}")),
+        )
+        assertEquals(listOf(Taken.Yes, Taken.Yes, Taken.Unusable), taken)
+        assertEquals(listOf(play(), play(other), play(at = 6), play(other)), log)
+        // What came is one of the phone's own from then on, once what changed is noted.
+        changes.value++
+        assertEquals(setOf("p:5:$song", "p:5:$other", "p:6:$song"), kind.items().keys)
+    }
+
+    @Test
+    fun `a play of a song that is not on YouTube is no use here, and a cover from elsewhere is dropped`() = runBlocking {
+        val keep = MutableStateFlow(true)
+        val log = mutableListOf<Play>()
+        val kind = PlaysKind(keep, MutableStateFlow(0), { log.toList() }, { log.addAll(it); it.size })
+        // Not one of a song on YouTube: no use here, and not asked for again.
+        assertEquals(listOf(Taken.Unusable), kind.message(SyncItem("p:5:not a video", 5, PlayJson.encode(play("not a video")))))
+        assertTrue(log.isEmpty())
+        // A cover that isn't from YouTube's own image hosts doesn't come in; the play does, without it.
+        val covered = play().let { it.copy(song = it.song.copy(thumbs = listOf(Thumb("http://not.ours/x.jpg", 120, 120)))) }
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:5:$song", 5, PlayJson.encode(covered))))
+        assertEquals(listOf(play()), log)
+        // One of YouTube's own hosts stays.
+        val fit = play().let { it.copy(song = it.song.copy(thumbs = listOf(Thumb("https://i.ytimg.com/vi/a/maxresdefault.jpg", 1200, 1200)))) }
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:6:$song", 5, PlayJson.encode(fit.copy(startedMs = 6)))))
+        assertEquals(listOf(play(), fit.copy(startedMs = 6)), log)
+    }
+
+    @Test
+    fun `while the history is not kept nothing of it is shared or taken in`() = runBlocking {
+        val keep = MutableStateFlow(false)
+        val log = mutableListOf(play())
+        val kind = PlaysKind(keep, MutableStateFlow(0), { log.toList() }, { log.addAll(it); it.size })
+        // Not ready: none is offered to a computer, as nothing would be kept here.
+        assertFalse(kind.ready)
+        // What a computer sends anyway waits, and is asked for again once the history is kept.
+        assertEquals(Taken.Later, kind.take("p:6:$song", PlayJson.encode(play(at = 6)), false))
+        assertEquals(listOf(play()), log)
+        keep.value = true
+        assertTrue(kind.ready)
+        assertEquals(listOf(Taken.Yes), kind.message(SyncItem("p:6:$song", 5, PlayJson.encode(play(at = 6)))))
+        assertEquals(listOf(play(), play(at = 6)), log)
+    }
+
+    @Test
+    fun `plays that could not be written are not done with`() = runBlocking {
+        var full = true
+        val log = mutableListOf<Play>()
+        val kind = PlaysKind(MutableStateFlow(true), MutableStateFlow(0), { log.toList() }, { if (full) null else it.size.also { _ -> log.addAll(it) } })
+        kind.prepare(emptyList())
+        assertEquals(Taken.Yes, kind.take("p:5:$song", PlayJson.encode(play()), false))
+        assertFalse(kind.done())
+        full = false
+        assertTrue(kind.done())
+        assertEquals(listOf(play()), log)
+    }
+
+    @Test
+    fun `plays refused for lack of room take none from new ones`() = runBlocking {
+        val changes = MutableStateFlow(0)
+        val log = mutableListOf<Play>()
+        // Only those from [recent] on go in, as with a log that has no room for older ones.
+        val recent = 1_000_000L
+        val kind = PlaysKind(MutableStateFlow(true), changes, { log.toList() }, { plays ->
+            val fit = plays.filter { it.startedMs >= recent }
+            log.addAll(fit)
+            if (fit.isNotEmpty()) changes.value++
+            fit.size
+        })
+        val sync = LinkSync(LinkLedger(), listOf(kind), System::currentTimeMillis) {}
+        val sent = ArrayList<JsonObject>()
+        val peer = LinkSync.Peer(setOf(LinkCaps.PLAYS)) { sent += it }
+        fun asked() = sent.mapNotNull { LinkWire.read(it) as? LinkIn.Get }.flatMap { it.ids }
+        sync.join(peer)
+        val old = (1..45_000).map { SyncItem("p:$it:$song", 0, PlayJson.encode(play(at = it.toLong()))) }
+        sync.hear(peer, LinkIn.Put(LinkCaps.PLAYS, old))
+        assertTrue(log.isEmpty())
+        sent.clear()
+        val new = "p:$recent:$song"
+        sync.hear(peer, LinkIn.Items(LinkCaps.PLAYS, old.associate { it.id to 0L } + (new to 0L)))
+        assertEquals(listOf(new), asked())
+        sync.hear(peer, LinkIn.Put(LinkCaps.PLAYS, listOf(SyncItem(new, 0, PlayJson.encode(play(at = recent))))))
+        assertEquals(listOf(play(at = recent)), log)
     }
 
     // ------------------------------------------------------------------ sources

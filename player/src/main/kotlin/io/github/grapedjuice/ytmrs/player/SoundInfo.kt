@@ -32,7 +32,11 @@ internal class SoundStart(
         /** The stream formats only Premium has: Opus and AAC at 256 kbps. */
         private val PREMIUM = setOf(774, 141)
 
-        fun of(d: Downloaded): SoundStart = SoundStart(SoundOrigin.Downloaded, kbps(d.size, (d.track.duration ?: 0) * 1000L))
+        fun of(d: Downloaded): SoundStart {
+            // A video kept as its song is that file: the video's length says nothing of it.
+            val seconds = (d.song ?: d.track).duration ?: 0
+            return SoundStart(SoundOrigin.Downloaded, kbps(d.size, seconds * 1000L))
+        }
 
         /** [name]: what the source [r] is from calls itself. */
         fun of(r: Resolved, seconds: Int?, name: (Resolved.External) -> String?): SoundStart = when (r) {

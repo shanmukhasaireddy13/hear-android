@@ -53,8 +53,10 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
     val sessions = LinkedBlockingQueue<Session>()
     val problems = LinkedBlockingQueue<String>()
 
+    private val accepting: Thread
+
     init {
-        thread(isDaemon = true) {
+        accepting = thread(isDaemon = true) {
             while (!server.isClosed) {
                 val s = try {
                     server.accept()
@@ -75,6 +77,8 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
 
     override fun close() {
         server.close()
+        // The port can still take a connection until the thread in accept() has left.
+        accepting.join()
         sessions.forEach { it.socket.close() }
     }
 
@@ -162,6 +166,8 @@ class FakeDesktop(val id: String = "8899aabbccddeeff", private val name: String 
         if (sayHello) session.send("""{"t":"hello","app":"desktop","ver":"2.2.0","name":"$name","now":1766500000000,"caps":["remote","play","sound","hidden","teleport"],"new":true}""")
         session.listen()
         sessions += session
+        // Closed while this one was coming up.
+        if (server.isClosed) s.close()
     }
 
     /** One session, seen from the computer. */

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings of how songs are played, in a file of their own. Read from disk once, off the main
@@ -141,6 +142,9 @@ class PlayingPrefs(context: Context) {
         _timeLeft.value = on
         scope.launch { prefs.edit { putBoolean(TIME_LEFT, on) } }
     }
+
+    /** Has what was changed on the disk before it returns. False when it could not be saved. */
+    internal suspend fun flush(): Boolean = withContext(disk) { prefs.edit().commit() }
 
     private companion object {
         const val SONG_CACHE_MB = "song_cache_mb"

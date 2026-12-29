@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.player
 import android.content.Context
 import androidx.core.content.edit
 import io.github.grapedjuice.ytmrs.innertube.Want
+import io.github.grapedjuice.ytmrs.innertube.Who
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 
 /** How loud songs play against each other. */
@@ -52,8 +55,39 @@ enum class Quality { Standard, Saver, High }
 
 /** Which format each setting asks for, and on which network: pure, so the rules are tested. */
 object QualityRules {
+    /** The quality in force: the one [picked], else High for an account with [premium] and Standard for any other. */
+    fun effective(picked: Quality?, premium: Boolean): Quality = picked ?: if (premium) Quality.High else Quality.Standard
+
     /** The quality to stream in: the mobile-data choice on a metered network when there is one, else the Wi-Fi one. */
     fun streaming(wifi: Quality, mobile: Quality?, metered: Boolean): Quality = if (metered && mobile != null) mobile else wifi
+
+    /**
+     * The quality asked of YouTube: the one [picked], and High until one is, as the account's check
+     * may not be back yet. Standard in place of High for an account that can't get it (signed
+     * out, or known to be without Premium), so what was kept of its songs still does.
+     */
+    fun asked(picked: Quality?, mayHavePremium: Boolean): Quality {
+        val q = picked ?: Quality.High
+        return if (q == Quality.High && !mayHavePremium) Quality.Standard else q
+    }
+
+    /**
+     * Whether the signed-in account may have Premium: [notRuledOut] by this launch's check, and
+     * no earlier one [saved] a no, unless the listener said it has it ([byHand]).
+     */
+    fun mayHavePremium(notRuledOut: Boolean, byHand: Boolean, saved: Boolean?): Boolean = notRuledOut && (byHand || saved != false)
+
+    /**
+     * Whether a network Android calls [metered] counts as mobile data. It calls most VPNs metered,
+     * so one over Wi-Fi or a cable, with no mobile data under it, does not when the network under
+     * it is not metered itself ([unmeteredUnder], asked only then).
+     */
+    fun mobileData(metered: Boolean, vpn: Boolean, wifi: Boolean, ethernet: Boolean, cellular: Boolean, unmeteredUnder: () -> Boolean): Boolean =
+        metered && !(vpn && (wifi || ethernet) && !cellular && unmeteredUnder())
+
+    /** Whether a network can be the unmetered one under a VPN: Wi-Fi or a cable, and no VPN itself. */
+    fun unmeteredBase(vpn: Boolean, wifi: Boolean, ethernet: Boolean, notMetered: Boolean): Boolean =
+        !vpn && (wifi || ethernet) && notMetered
 
     /** What a stream of quality [q] is picked in. */
     fun want(q: Quality): Want = when (q) {
@@ -100,8 +134,16 @@ class PlaybackPrefs(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + disk)
     private val prefs by lazy { app.getSharedPreferences("playback", Context.MODE_PRIVATE) }
 
-    private val _quality = MutableStateFlow(Quality.Standard)
-    val quality: StateFlow<Quality> = _quality.asStateFlow()
+    /** What is said or known of the account's Premium: stays on this phone ([PREMIUM_FILE]). */
+    private val premiumPrefs by lazy { app.getSharedPreferences(PREMIUM_FILE, Context.MODE_PRIVATE) }
+
+    /** The last answer of the Premium check for each account and channel ([premiumKey]). */
+    private val premiumAnswers = ConcurrentHashMap<String, Boolean>()
+
+    private val picked = PickedQuality()
+
+    /** The quality in force: with none picked, it follows the account ([setPremium]). */
+    val quality: StateFlow<Quality> = picked.quality
     private val _skipSilence = MutableStateFlow(false)
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
     private val _normalization = MutableStateFlow(Normalization.Normal)
@@ -118,10 +160,14 @@ class PlaybackPrefs(context: Context) {
 
     /** The quality to stream in on mobile data (a metered network); null: the same as on Wi-Fi. */
     val mobileQuality: StateFlow<Quality?> = _mobileQuality.asStateFlow()
-    private val _downloadQuality = MutableStateFlow(Quality.Standard)
+    private val _downloadQuality = MutableStateFlow(Quality.High)
 
     /** The quality downloads are fetched in. */
     val downloadQuality: StateFlow<Quality> = _downloadQuality.asStateFlow()
+    private val _musicPremium = MutableStateFlow(false)
+
+    /** The account counts as having YouTube Music Premium without being asked, for when the check misses it. */
+    val musicPremium: StateFlow<Boolean> = _musicPremium.asStateFlow()
     private val _downloadLiked = MutableStateFlow(false)
 
     /** Liked songs are downloaded as they are liked (signed in). */
@@ -134,6 +180,10 @@ class PlaybackPrefs(context: Context) {
 
     /** The last song plays on when the app opens. */
     val resumeOnOpen: StateFlow<Boolean> = _resumeOnOpen.asStateFlow()
+    private val _stopWhenClosed = MutableStateFlow(false)
+
+    /** Swiping the app away in recent apps stops the music. */
+    val stopWhenClosed: StateFlow<Boolean> = _stopWhenClosed.asStateFlow()
     private val _skipOnDislike = MutableStateFlow(false)
 
     /** Dislike goes on to the next song once the dislike is kept (off, as on the desktop). */
@@ -188,7 +238,46 @@ class PlaybackPrefs(context: Context) {
     val smartShuffle: StateFlow<Boolean> = _smartShuffle.asStateFlow()
 
     /** The quality to stream in right now: [metered] says whether the phone is on a metered network. */
-    fun streamQuality(metered: Boolean): Quality = QualityRules.streaming(_quality.value, _mobileQuality.value, metered)
+    fun streamQuality(metered: Boolean): Quality = QualityRules.streaming(quality.value, _mobileQuality.value, metered)
+
+    /** [streamQuality] as YouTube is asked for it ([QualityRules.asked]). */
+    internal fun askedQuality(metered: Boolean, mayHavePremium: Boolean): Quality = QualityRules.streaming(
+        QualityRules.asked(picked.choice, mayHavePremium),
+        _mobileQuality.value?.let { QualityRules.asked(it, mayHavePremium) },
+        metered,
+    )
+
+    /** Whether High is what is asked for on this network: then the player script is wanted ahead of the first song. */
+    internal fun asksHigh(metered: Boolean, mayHavePremium: Boolean): Boolean = askedQuality(metered, mayHavePremium) == Quality.High
+
+    /** What the Premium check last answered for [who]; null when it never did. Read with the settings ([loaded]). */
+    internal fun savedPremium(who: Who): Boolean? = premiumAnswers[premiumKey(who)]
+
+    /** Keeps the Premium check's answer for [who], for the next launch. */
+    internal fun savePremium(who: Who, has: Boolean) {
+        val key = premiumKey(who)
+        if (premiumAnswers.put(key, has) != has) scope.launch { premiumPrefs.edit { putBoolean(key, has) } }
+    }
+
+    /** Drops a saved no for [who], to be asked about anew; a yes stays. */
+    internal fun forgetSavedNo(who: Who) {
+        val key = premiumKey(who)
+        if (premiumAnswers.remove(key, false)) scope.launch { premiumPrefs.edit { remove(key) } }
+    }
+
+    /** Drops every saved answer. */
+    internal fun forgetSavedPremium() {
+        premiumAnswers.clear()
+        scope.launch {
+            premiumPrefs.edit { for (key in premiumPrefs.all.keys.toList()) if (key != MUSIC_PREMIUM) remove(key) }
+        }
+    }
+
+    /** A hash of the account and channel: the IDs themselves are not written here. */
+    private fun premiumKey(who: Who): String = MessageDigest.getInstance("SHA-256")
+        .digest("${who.account}|${who.pageId.orEmpty()}".toByteArray())
+        .take(8)
+        .joinToString("") { "%02x".format(it) }
 
     /** When something last played here, in unix seconds (0: never): what another device's play is judged against. */
     @Volatile var listenedAt: Long = 0L
@@ -203,17 +292,21 @@ class PlaybackPrefs(context: Context) {
 
     init {
         scope.launch {
-            _quality.value = Quality.entries.getOrNull(prefs.getInt(QUALITY, 0)) ?: Quality.Standard
+            picked.read(prefs, QUALITY)
             _skipSilence.value = prefs.getBoolean(SKIP_SILENCE, false)
             _normalization.value = Normalization.entries.getOrNull(prefs.getInt(NORMALIZE, 1)) ?: Normalization.Normal
             _hideExplicit.value = prefs.getBoolean(HIDE_EXPLICIT, false)
             _downloadFormat.value = DownloadFormat.entries.getOrNull(prefs.getInt(DOWNLOAD_FORMAT, 0)) ?: DownloadFormat.Aac
             _wifiOnly.value = prefs.getBoolean(WIFI_ONLY, true)
             _mobileQuality.value = Quality.entries.getOrNull(prefs.getInt(MOBILE_QUALITY, -1))
-            _downloadQuality.value = Quality.entries.getOrNull(prefs.getInt(DOWNLOAD_QUALITY, 0)) ?: Quality.Standard
+            // Never picked: High, which an account without Premium gets as Standard.
+            _downloadQuality.value = Quality.entries.getOrNull(prefs.getInt(DOWNLOAD_QUALITY, -1)) ?: Quality.High
+            _musicPremium.value = premiumPrefs.getBoolean(MUSIC_PREMIUM, false)
+            for ((key, v) in premiumPrefs.all) if (key != MUSIC_PREMIUM && v is Boolean) premiumAnswers[key] = v
             _downloadLiked.value = prefs.getBoolean(DOWNLOAD_LIKED, false)
             _fadePause.value = prefs.getBoolean(FADE_PAUSE, true)
             _resumeOnOpen.value = prefs.getBoolean(RESUME_ON_OPEN, false)
+            _stopWhenClosed.value = prefs.getBoolean(STOP_WHEN_CLOSED, false)
             _pickUpQueue.value = prefs.getBoolean(PICK_UP_QUEUE, true)
             _skipOnDislike.value = prefs.getBoolean(SKIP_ON_DISLIKE, false)
             _youtubeLinks.value = prefs.getBoolean(YOUTUBE_LINKS, false)
@@ -259,6 +352,9 @@ class PlaybackPrefs(context: Context) {
 
     /** Has every setting there is on the disk before it returns, with [stamp] beside them ([LINK_STAMP]). False when they could not be saved. */
     internal suspend fun keep(stamp: Long): Boolean = withContext(disk) { prefs.edit().putLong(LINK_STAMP, stamp).commit() }
+
+    /** Has what was changed on the disk before it returns. False when it could not be saved. */
+    internal suspend fun flush(): Boolean = withContext(disk) { prefs.edit().commit() }
 
     /** The number that is beside them. */
     internal suspend fun number(): Long = withContext(disk) { prefs.getLong(LINK_STAMP, 0) }
@@ -329,6 +425,11 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putInt(DOWNLOAD_QUALITY, q.ordinal) } }
     }
 
+    fun setMusicPremium(on: Boolean) {
+        _musicPremium.value = on
+        scope.launch { premiumPrefs.edit { putBoolean(MUSIC_PREMIUM, on) } }
+    }
+
     fun setDownloadLiked(on: Boolean) {
         _downloadLiked.value = on
         scope.launch { prefs.edit { putBoolean(DOWNLOAD_LIKED, on) } }
@@ -342,6 +443,11 @@ class PlaybackPrefs(context: Context) {
     fun setResumeOnOpen(on: Boolean) {
         _resumeOnOpen.value = on
         scope.launch { prefs.edit { putBoolean(RESUME_ON_OPEN, on) } }
+    }
+
+    fun setStopWhenClosed(on: Boolean) {
+        _stopWhenClosed.value = on
+        scope.launch { prefs.edit { putBoolean(STOP_WHEN_CLOSED, on) } }
     }
 
     fun setSkipOnDislike(on: Boolean) {
@@ -365,8 +471,14 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putLong(LISTENED_AT, unixSec) } }
     }
 
+    /** Whether no quality was ever picked: then the account decides it. */
+    internal val qualityNeverPicked: Boolean get() = picked.neverPicked
+
+    /** Whether the signed-in account is known to have Premium; not saved. */
+    internal fun setPremium(has: Boolean) = picked.premium(has)
+
     fun setQuality(q: Quality) {
-        _quality.value = q
+        picked.pick(q)
         scope.launch { prefs.edit { putInt(QUALITY, q.ordinal) } }
     }
 
@@ -395,28 +507,36 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(WIFI_ONLY, on) } }
     }
 
-    private companion object {
-        const val QUALITY = "quality"
-        const val SKIP_SILENCE = "skipSilence"
-        const val NORMALIZE = "normalize"
-        const val HIDE_EXPLICIT = "hideExplicit"
-        const val DOWNLOAD_FORMAT = "downloadFormat"
-        const val WIFI_ONLY = "downloadWifiOnly"
-        const val MOBILE_QUALITY = "mobileQuality"
-        const val DOWNLOAD_QUALITY = "downloadQuality"
-        const val DOWNLOAD_LIKED = "downloadLiked"
-        const val FADE_PAUSE = "fadeWhenPausing"
-        const val RESUME_ON_OPEN = "resumeOnOpen"
-        const val PICK_UP_QUEUE = "pickUpQueue"
-        const val SKIP_ON_DISLIKE = "skipOnDislike"
-        const val YOUTUBE_LINKS = "youtubeLinks"
-        const val LISTENED_AT = "listenedAt"
-        const val EQ = "eq"
-        const val EQ_GAINS = "eqGains"
-        const val EQ_NO_CLIP = "eqNoClip"
-        const val TEMPO = "tempo"
-        const val KEEP_PITCH = "keepPitch"
-        const val SHUFFLE_UNPLAYED_ALBUMS = "shuffleUnplayedAlbums"
-        const val SMART_SHUFFLE = "smartShuffle"
+    internal companion object {
+        /**
+         * A file of its own, whose name ([BackupParts.settings] takes no hyphen) keeps it out of
+         * backups: a restored one could say Premium of another account.
+         */
+        const val PREMIUM_FILE = "this-phone"
+
+        private const val QUALITY = "quality"
+        private const val SKIP_SILENCE = "skipSilence"
+        private const val NORMALIZE = "normalize"
+        private const val HIDE_EXPLICIT = "hideExplicit"
+        private const val DOWNLOAD_FORMAT = "downloadFormat"
+        private const val WIFI_ONLY = "downloadWifiOnly"
+        private const val MOBILE_QUALITY = "mobileQuality"
+        private const val DOWNLOAD_QUALITY = "downloadQuality"
+        private const val DOWNLOAD_LIKED = "downloadLiked"
+        private const val MUSIC_PREMIUM = "musicPremium"
+        private const val FADE_PAUSE = "fadeWhenPausing"
+        private const val RESUME_ON_OPEN = "resumeOnOpen"
+        private const val STOP_WHEN_CLOSED = "stopWhenClosed"
+        private const val PICK_UP_QUEUE = "pickUpQueue"
+        private const val SKIP_ON_DISLIKE = "skipOnDislike"
+        private const val YOUTUBE_LINKS = "youtubeLinks"
+        private const val LISTENED_AT = "listenedAt"
+        private const val EQ = "eq"
+        private const val EQ_GAINS = "eqGains"
+        private const val EQ_NO_CLIP = "eqNoClip"
+        private const val TEMPO = "tempo"
+        private const val KEEP_PITCH = "keepPitch"
+        private const val SHUFFLE_UNPLAYED_ALBUMS = "shuffleUnplayedAlbums"
+        private const val SMART_SHUFFLE = "smartShuffle"
     }
 }

@@ -21,7 +21,7 @@
     <string name="set_history_detail">What you played, and your listening stats</string>
     <string name="listening_history">Listening history</string>
     <string name="keep_history">Keep listening history</string>
-    <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats, and what you open and search for. It stays on this phone. Turned off, nothing new is noted.</string>
+    <string name="keep_history_detail">Notes what you play and how much of it you hear, for your history and stats, and what you open and search for. It stays on this phone until you share it with a computer over Hear Link. Turned off, nothing new is noted and nothing comes in from a computer.</string>
     <string name="history_data">Plays kept</string>
     <plurals name="plays_count">
         <item quantity="one">%1$s play</item>

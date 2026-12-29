@@ -8,6 +8,7 @@ import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.ui.Load
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -142,6 +143,21 @@ class HomePagingTest {
         assertEquals(listOf("mood"), (paging.page.value as Load.Ready).value.shelves.map { it.title })
         paging.clear()
         assertTrue(paging.page.value is Load.Loading)
+    }
+
+    @Test
+    fun whoseFeedItIsIsKnownBeforeItLoads() = runBlocking<Unit> {
+        val f = Feed(this, page(null, "a"), mutableMapOf())
+        f.paging.load()
+        settle()
+        val seen = ArrayList<String?>()
+        val watch = launch(Dispatchers.Unconfined) { f.paging.page.collect { if (it is Load.Loading) seen += f.paging.params.value } }
+        f.paging.load("mood")
+        assertEquals(listOf<String?>("mood"), seen)
+        settle()
+        f.paging.clear()
+        assertEquals(listOf("mood", null), seen)
+        watch.cancel()
     }
 
     @Test

@@ -98,6 +98,8 @@ internal class HomeFeed(
     val top: TopSongs,
     /** The titled parts to show, in the listener's order. */
     val parts: List<HomePart>,
+    /** While the feed loads: what it will likely begin with. Empty until the listener's order is read. */
+    val coming: List<PartKind>,
     /** Opens Arrange Home. */
     val arrange: () -> Unit,
     /** What the end of the feed is doing. */
@@ -170,6 +172,8 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
     val artists = remember(library.artists, filter, mood) {
         if (mood) emptyList() else filter.cards((library.artists as? Load.Ready)?.value.orEmpty())
     }
+    // Before the setup, which is there once this is true.
+    val read by model.library.home.read.collectAsState()
     val saved by model.library.home.setup.collectAsState()
     // The pins belong to Home itself, not to a mood's feed.
     val setup = remember(saved, mood) { if (mood) saved.copy(pins = emptyList()) else saved }
@@ -225,13 +229,22 @@ fun HomeScreen(model: AppModel, player: PlayerController, state: PlayerState, li
         chips = chips.map { it.copy(selected = it.params == params && !it.selected) }
         model.loadHome(params)
     }
+    // While the feed loads, its shape is in the listener's order too.
+    var dialTitle by remember { mutableStateOf<String?>(null) }
+    layout?.dialShelf?.let { dialTitle = it.title }
+    // Not by the chips alone: after a failure the lit one may be of the feed before. And the lit one has params too when it is put out.
+    val params by model.homeParams.collectAsState()
+    val forMood = params != null && (chips.isEmpty() || chips.any { it.selected })
+    val coming = remember(home is Load.Loading, read, saved, forMood, dialTitle, own, top, artists) {
+        if (home is Load.Loading && read) HomeParts.expected(saved, !forMood, dialTitle, own, top, artists) else emptyList()
+    }
     val online = model.services.online.collectAsState()
     val more by model.homeMore.collectAsState()
     LoadMoreAtEnd(list, page?.continuation != null && more == HomeMore.Idle, model::moreHome)
     PullToRefresh(enabled = home !is Load.Loading, model.homeRefreshing, model::refreshHome) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize().underGlass(), contentPadding = dockPadding()) {
             val feed = HomeFeed(
-                model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, arrange, more, online,
+                model, player, state, ui, home, layout, feedKey, list, artists, setup, own, top, shown, coming, arrange, more, online,
                 chips, chipsSettled || arrival.refreshes != before, pick, menu, cardMenu, cascade, fade,
             )
             for (section in homeSections) section.items(this, feed)

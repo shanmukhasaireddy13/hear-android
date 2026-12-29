@@ -86,14 +86,14 @@ internal fun Modifier.sheetWidth(tall: Boolean): Modifier = when (LocalSpec.curr
     LookStyle.Glass -> widthIn(max = WIDEST).then(if (tall) Modifier else Modifier.padding(start = AFLOAT, end = AFLOAT, bottom = AFLOAT)).fillMaxWidth()
 }
 
-/** What a sheet is made of, with its shadow; it cuts its content to [shape]. */
+/** What a sheet is made of, with its shadow; it cuts its content to [shape]. [clear] is for glass ([glass]). */
 @Composable
-internal fun Modifier.sheetFace(shape: RoundedCornerShape, tall: Boolean): Modifier = when (LocalSpec.current.style) {
+internal fun Modifier.sheetFace(shape: RoundedCornerShape, tall: Boolean, clear: () -> Float = { 1f }): Modifier = when (LocalSpec.current.style) {
     LookStyle.Aeri -> dropShadow(shape, Shadow(radius = 40.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, (-10).dp)))
         .blockPointers().clip(shape).background(Ytm.menu)
     LookStyle.Material -> dropShadow(shape, Shadow(radius = 8.dp, color = Ytm.shadow(0.4f), offset = DpOffset(0.dp, (-1).dp)))
         .blockPointers().clip(shape).background(Ytm.menu)
-    LookStyle.Glass -> blockPointers().glassSheet(shape, tall)
+    LookStyle.Glass -> blockPointers().glassSheet(shape, tall, clear)
 }
 
 /** The handle on top of a sheet, in the area that drags it. */

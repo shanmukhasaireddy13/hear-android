@@ -35,6 +35,11 @@ class LyricsFileTest {
     }
 
     @Test
+    fun aTimeOfDayInTheWordsStaysOne() {
+        assertEquals(listOf(5_000 to "Meet me at [12:30] sharp"), lines("[00:05]Meet me at [12:30] sharp").map { it.startMs to it.text })
+    }
+
+    @Test
     fun wordTimedLrcStaysWordTimed() {
         val l = LyricsFile.parse("[00:01.00]<00:01.00>Hi <00:02.00>there\n[00:04.00]x", 8000)!!
         assertEquals(LyricsSync.Word, l.sync)
@@ -131,6 +136,31 @@ class LyricsFileTest {
         assertEquals(names.indexOf(LyricsProvider.LrclibSynced) + 1, names.indexOf(LyricsProvider.LegatoSynced))
         assertFalse(s.netease)
         assertTrue(names.indexOf(LyricsProvider.OriginalRetimed) < names.indexOf(LyricsProvider.YoutubePlain))
+    }
+
+    @Test
+    fun youtubeMusicsTimesComeAfterTheOtherTimedOnes() {
+        for (s in listOf(LyricsSources.DEFAULT, LyricsSources.parse("lrclib-synced,d_yt-lyrics,unison-plain"))) {
+            val i = s.list.indexOfFirst { it.first == LyricsProvider.OriginalRetimed }
+            assertTrue(s.list[i].second)
+            assertTrue(s.list.take(i).none { it.first.sync == LyricsSync.None })
+            // For a speed edit they can be the original's.
+            assertEquals(LyricsProvider.YoutubeSynced to true, s.list[i + 1])
+            assertTrue(s.list.drop(i + 2).all { it.first.sync == LyricsSync.None })
+        }
+    }
+
+    @Test
+    fun youtubeMusicMovedUpTakesItsTimedLyricsAlong() {
+        val set = LyricsSet(listOf(LyricsProvider.BetterRich, LyricsProvider.YoutubeSynced, LyricsProvider.YoutubePlain).map { Lyrics(listOf(LyricLine(1000, 2000, "la")), LyricsSync.Line, it) })
+        fun shown(order: String) = LyricsSources.parse(order).choose(set)?.provider
+        assertEquals(LyricsProvider.YoutubeSynced, shown("yt-lyrics,bLyrics-richsynced,lrclib-synced"))
+        // Never moved, or moved but switched off: they go in after the other timed ones.
+        assertEquals(LyricsProvider.BetterRich, shown("bLyrics-richsynced,lrclib-synced,yt-lyrics"))
+        assertEquals(LyricsProvider.BetterRich, shown("d_yt-lyrics,bLyrics-richsynced,lrclib-synced"))
+        // Once listed, they stay where they were put.
+        assertEquals(LyricsProvider.BetterRich, shown("bLyrics-richsynced,d_yt-synced,yt-lyrics"))
+        assertEquals(LyricsProvider.YoutubePlain, shown("d_yt-synced,yt-lyrics,bLyrics-richsynced"))
     }
 
     @Test

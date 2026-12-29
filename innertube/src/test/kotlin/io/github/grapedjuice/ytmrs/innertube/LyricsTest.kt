@@ -44,6 +44,73 @@ class LyricsTest {
         assertEquals(listOf("野田洋次郎"), LyricsParse.lrcSongwriters("[00:01.00]作词 : 野田洋次郎\n"))
     }
 
+    /** Each line's start, length and text. */
+    private fun timed(l: List<LyricLine>) = l.map { Triple(it.startMs, it.endMs - it.startMs, it.text) }
+
+    @Test
+    fun anLrcLineWithSeveralTimesIsSungAtEach() {
+        assertEquals(
+            listOf(Triple(10_000, 10_000, "Verse"), Triple(20_000, 10_000, "Chorus"), Triple(30_000, 30_000, "Bridge"), Triple(60_000, 10_000, "Chorus"), Triple(70_000, 10_000, "")),
+            timed(LyricsParse.lrc("[00:10.00]Verse\n[01:00.00][00:20.00]Chorus\n[00:30.00]Bridge\n[01:10.00]", 80_000)),
+        )
+        assertEquals(
+            listOf(Triple(10_000, 10_000, "Chorus"), Triple(20_000, 50_000, "Verse"), Triple(70_000, 20_000, "Chorus")),
+            timed(LyricsParse.lrc("[00:10.00][01:10.00]Chorus\n[00:20.00]Verse", 90_000)),
+        )
+        // With its words timed it is one line, over all of its times.
+        val words = LyricsParse.lrc("[00:01.00][00:03.00]<00:01.00>One <00:02.00>two", 5000).single()
+        assertEquals(1000 to listOf(1000, 2000), words.startMs to words.words.map { it.startMs })
+    }
+
+    @Test
+    fun anLrcTimeOutOfOrderDoesNotCutTheLineBeforeIt() {
+        assertEquals(listOf(Triple(10_000, 10_000, "A"), Triple(20_000, 10_000, "B")), timed(LyricsParse.lrc("[00:20.00]B\n[00:10.00]A", 30_000)))
+        // A blank line stamped 3 s in the middle of a song.
+        val l = LyricsParse.lrc("[00:01.00]One\n[01:27.44]Two\n[00:03.00]\n[01:30.76]Three", 100_000)
+        assertEquals(Triple(87_440, 3_320, "Two"), timed(l).single { it.third == "Two" })
+        // Lines at one time stay as the file has them.
+        assertEquals(listOf("Before", "Hello", "你好"), LyricsParse.lrc("[00:05.00]Hello\n[00:05.00]你好\n[00:01.00]Before", 10_000).map { it.text })
+    }
+
+    @Test
+    fun anLrcTimeWithoutHundredthsIsATime() {
+        assertEquals(10_000, LyricsParse.lrc("[00:10]Hi", 20_000).single().startMs)
+        assertEquals(
+            listOf(5000 to "Hello", 7000 to "World", 12_000 to "World"),
+            LyricsParse.lrc("[00:05]Hello\n[00:07] [00:12]World", 15_000).map { it.startMs to it.text },
+        )
+        // Only in front of a line: a time of day in the words is one of the words.
+        assertEquals(listOf(Triple(5000, 5000, "Meet me at [12:30] sharp")), timed(LyricsParse.lrc("[00:05.00]Meet me at [12:30] sharp", 10_000)))
+        assertTrue(LyricsParse.lrc("Meet me at [12:30] sharp", 10_000).isEmpty())
+        // Brackets around anything else are words too.
+        assertEquals("[Verse 1] [x", LyricsParse.lrc("[00:05]" + "[Verse 1] [x", 10_000).single().text)
+        assertEquals(listOf("Ann", "Bo"), LyricsParse.lrcSongwriters("[00:01]Written by: Ann, Bo"))
+    }
+
+    @Test
+    fun aWholeNumberLrcOffsetIsMilliseconds() {
+        for ((off, start) in listOf("+500" to 4500, "500" to 4500, "-500" to 5500, "250" to 4750, " 250 " to 4750, "0.5" to 4500, "+0.5" to 4500, "soon" to 5000)) {
+            assertEquals(start, LyricsParse.lrc("[offset:$off]\n[00:05.00]Hello\n[00:07.00]World", 10_000)[0].startMs, off)
+        }
+        val word = LyricsParse.lrc("[offset:500]\n[00:05.00]<00:05.00>Hello", 10_000).single()
+        assertEquals(4500 to 4500, word.startMs to word.words.single().startMs)
+    }
+
+    @Test
+    fun aLineRepeatedToFillTheMemoryIsWrittenOutOnce() {
+        assertEquals(1, LyricsParse.lrc("[00:01.00]".repeat(20_000) + "a".repeat(100_000), 0).size)
+    }
+
+    @Test
+    fun aSongIsJapaneseWithKanaOrWhenItSaysSo() {
+        assertEquals(listOf(true, true, false), LyricsParse.japaneseLines(null, listOf("猫に歌う", "青空", "Yeah")))
+        assertEquals(listOf(true), LyricsParse.japaneseLines("ja", listOf("青空")))
+        assertEquals(listOf(false), LyricsParse.japaneseLines(null, listOf("青空")))
+        assertEquals(listOf(false, true), LyricsParse.japaneseLines("zh-Hans", listOf("青空", "猫に歌う")))
+        assertEquals(listOf(true, true), LyricsParse.japaneseLines("en", listOf("猫に歌う", "青空")))
+        assertEquals(listOf(true, false), LyricsParse.japaneseLines(null, listOf("ﾈｺ", "a・b")))
+    }
+
     @Test
     fun backgroundVocalsAreMarked() {
         val l = LyricsParse.lrc("[00:01.00]<00:01.00>Hi <00:02.00>there [bg: <00:02.50>(ooh)<00:03.00>]\n[00:05.00]x", 8000)
@@ -92,6 +159,18 @@ class LyricsTest {
     }
 
     @Test
+    fun ofTwoTranslationsInOneLanguageTheFirstIsShown() {
+        fun of(vararg text: String) = text.joinToString("") { """<translation xml:lang="en"><text for="L1">$it</text></translation>""" }
+        fun got(translations: String) = LyricsParse.ttml(
+            """<tt><head><metadata><iTunesMetadata><translations>$translations</translations></iTunesMetadata></metadata></head>
+            <body><div><p begin="1.0" end="3.0" itunes:key="L1">la</p></div></body></tt>""",
+            0,
+        ).lines[0].translations
+        assertEquals(mapOf("en" to "first"), got(of("first", "second")))
+        assertEquals(mapOf("en" to "second"), got(of(" ", "second")))
+    }
+
+    @Test
     fun aTtmlLineEndingBeforeItStartsRunsToTheNext() {
         val xml = """<tt xmlns="http://www.w3.org/ns/ttml"><body dur="00:08:00.000"><div>
 <p begin="00:07:48.320" end="00:07:54.200"><span begin="00:07:48.320" end="00:07:54.200">rain</span></p>
@@ -131,6 +210,11 @@ class LyricsTest {
         assertEquals(LyricsProvider.UnisonPlain, plain.provider)
         assertEquals(UnisonCredit("asked"), plain.credit)
         assertNull(plain.credit!!.submitterUrl)
+        // A name without its page, or the other way round, is not one to credit.
+        for (half in listOf(""""displayName":"sampler"""", """"displayName":" ","keyId":"k"""")) {
+            val v = InnerTube.json.parseToJsonElement("""{"format":"plain","lyrics":"la la","submitter":{$half}}""")
+            assertEquals(UnisonCredit("asked"), LyricsClient.fromUnison(v, "asked", 0).single().credit)
+        }
     }
 
     @Test

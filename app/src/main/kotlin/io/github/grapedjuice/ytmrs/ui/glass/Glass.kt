@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -71,6 +72,17 @@ internal object GlassInk {
 
     /** The worst ground for text on glass of the color [tint], [strength] strong: over a white cover for dark glass, over a black one for light. */
     fun worst(tint: Color, strength: Float): Color = tint.copy(alpha = strength).compositeOver(limit(tint))
+
+    /** The solid color glass of the color [tint], [strength] strong, has over a plain [page]. */
+    fun over(page: Color, tint: Color, strength: Float): Color {
+        val limit = limit(tint)
+        val held = if (dark(tint)) {
+            Color(minOf(page.red, limit.red), minOf(page.green, limit.green), minOf(page.blue, limit.blue))
+        } else {
+            Color(maxOf(page.red, limit.red), maxOf(page.green, limit.green), maxOf(page.blue, limit.blue))
+        }
+        return tint.copy(alpha = strength).compositeOver(held)
+    }
 }
 
 /** How solid glass is where nothing can be blurred. */
@@ -89,6 +101,10 @@ private const val SOLID = 0.96f
  * and springs back; with Reduce motion it stays as it is. [light] is how much of the light along the edge
  * shows, asked as it is drawn. [tint] is a solid color of the look. For one
  * filled with the accent, make [strength] 0.85 or more, so that what stands on it reads.
+ *
+ * [clear] is how much of what is under it shows, asked as it is drawn too. At 0 it is a solid color,
+ * much as the glass looks over the page, and nothing under it is asked for or blurred: for glass on
+ * the move, which would do all that anew on every frame.
  */
 @Composable
 internal fun Modifier.glass(
@@ -99,6 +115,7 @@ internal fun Modifier.glass(
     shadow: Boolean = true,
     light: () -> Float = { 1f },
     press: InteractionSource? = null,
+    clear: () -> Float = { 1f },
     tint: (Tokens) -> Color = { it.menu },
 ): Modifier {
     val theme = Ytm.theme
@@ -114,23 +131,32 @@ internal fun Modifier.glass(
             .drawBehind { drawRect(theme.color(tint).copy(alpha = SOLID)) }
     }
     val bends = !LocalMotion.current.lite
+    // Apart from the steps of a fade, so that the effects are not made anew for each one.
+    val samples = remember(clear) { derivedStateOf { clear() > 0f } }
     return drawBackdrop(
         backdrop = source,
         shape = { shape },
         effects = {
-            vibrancy()
-            blur(kind.blur.toPx())
-            // Not wider than half of a small thing: the two sides of the rim would meet.
-            if (bends && size.isSpecified) lens(minOf(kind.rim.toPx(), size.minDimension / 2f), kind.bend.toPx())
+            if (samples.value) {
+                vibrancy()
+                blur(kind.blur.toPx())
+                // Not wider than half of a small thing: the two sides of the rim would meet.
+                if (bends && size.isSpecified) lens(minOf(kind.rim.toPx(), size.minDimension / 2f), kind.bend.toPx())
+            }
         },
         highlight = { Highlight.Default.copy(alpha = (if (dark) 0.7f else 1f) * light()) },
         shadow = if (shadow) ({ Shadow(radius = 20.dp, offset = DpOffset(0.dp, 6.dp), color = under) }) else null,
         layerBlock = sink,
         // Something solid under it all, for a moment in which nothing is kept yet.
         onDrawBehind = { drawRect(theme.color(tint)) },
+        onDrawBackdrop = { backdrop -> if (clear() > 0f) backdrop() },
         onDrawSurface = {
-            drawRect(limit, blendMode = if (dark) BlendMode.Darken else BlendMode.Lighten)
-            drawRect(theme.color(tint).copy(alpha = strength))
+            val shows = clear()
+            if (shows > 0f) {
+                drawRect(limit, blendMode = if (dark) BlendMode.Darken else BlendMode.Lighten)
+                drawRect(theme.color(tint).copy(alpha = strength))
+            }
+            if (shows < 1f) drawRect(GlassInk.over(theme.color { it.bg }, theme.color(tint), strength), alpha = 1f - shows)
         },
     )
 }

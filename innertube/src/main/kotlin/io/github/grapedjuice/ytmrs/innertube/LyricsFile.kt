@@ -80,9 +80,10 @@ object LyricsFile {
     private val OFFSET = Regex("""\[\s*offset\s*:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
 
     /**
-     * An LRC [text] in the one form [LyricsParse.lrc] reads, or null when no line has a time: a
-     * fraction on every time, a line each for a line sung several times (`[00:10][01:10]Chorus`),
-     * in the order they are sung, and the offset, which files give in ms, in seconds. Null too for
+     * An LRC [text] written so that [LyricsParse.lrc] reads every kind of file, or null when no line
+     * has a time: a fraction on every time in front of a line, a line each for a line sung several
+     * times (`[00:10][01:10]Chorus`), in the order they are sung, and the offset, which files give
+     * in ms, in seconds. Further on, "[12:30]" is one of the words and stays. Null too for
      * a file made up to become many times its size that way.
      */
     private fun plainStamps(text: String): String? {
@@ -107,7 +108,7 @@ object LyricsFile {
                 head += line
                 continue
             }
-            val rest = STAMP.replace(line.substring(at)) { stamp(it) }
+            val rest = line.substring(at)
             room -= stamps.size.toLong() * rest.length
             if (room < 0) return null
             for (m in stamps) timed += LyricsParse.lrcTime(stamp(m).trim('[', ']')) to stamp(m) + rest

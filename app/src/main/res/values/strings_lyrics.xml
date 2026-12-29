@@ -59,9 +59,8 @@
     <string name="lyrics_spacing_wide">Wide</string>
     <string name="lyrics_motion">Movement</string>
     <string name="lyrics_motion_glide">Glide</string>
-    <string name="lyrics_motion_spring">Spring</string>
     <string name="lyrics_motion_fade">Fade</string>
-    <string name="lyrics_motion_detail">How the lyrics go from line to line.</string>
+    <string name="lyrics_motion_detail">Glide moves the letters and lines as they are sung. Fade only lights them up.</string>
     <string name="lyrics_dim_far">Dim far lines</string>
     <string name="lyrics_dim_far_detail">Lines further from the one being sung are darker.</string>
     <string name="lyrics_hide_controls">Hide the controls</string>

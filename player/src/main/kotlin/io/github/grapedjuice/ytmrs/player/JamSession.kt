@@ -106,6 +106,8 @@ class JamSession(
     private val onFollow: () -> Unit = {},
     /** The music plays on a speaker or TV, which can't keep time with a room: no jam then. */
     private val casting: () -> Boolean = { false },
+    /** The relay's address. */
+    private val server: String = JamCodes.SERVER,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -133,7 +135,7 @@ class JamSession(
     private val sync = GuestSync()
     /** Where the host's current song is in our queue (the state's index). */
     private var roomIndex = 0
-    /** Paused here by the system (headphones out, another app's audio): stays paused until the host changes something. */
+    /** Paused here by the system (headphones out, another app's audio): stays paused until the host changes something, or Play is pressed here. */
     private var held = false
     /** The room's queue has come in at least once since joining. */
     private var followed = false
@@ -232,7 +234,7 @@ class JamSession(
         plays.reset()
         _state.value = JamState(active = true, code = code, host = create)
         lateinit var c: JamConnection
-        c = JamConnection(http, code, create, name, scope, log = { Log.i(TAG, it) }) { e -> main.post { if (conn === c) onEvent(e) } }
+        c = JamConnection(http, code, create, name, scope, now = ::now, base = server, log = { Log.i(TAG, it) }) { e -> main.post { if (conn === c) onEvent(e) } }
         conn = c
         checkSoon()
         onActive()
@@ -712,6 +714,7 @@ class JamSession(
         buffering = p.playbackState == Player.STATE_BUFFERING,
         playing = p.playWhenReady,
         positionMs = p.currentPosition,
+        durationMs = p.duration.takeIf { it != C.TIME_UNSET },
     )
 
     /** Gets playback to where the host is. */
@@ -750,23 +753,33 @@ class JamSession(
                     false -> p.pause()
                     null -> {}
                 }
-                step.seekTo?.let {
-                    Log.i(TAG, "${p.currentPosition - it} ms from the host, seeking")
-                    p.seekTo(it)
-                }
+                step.seekTo?.let { seekToHost(p, it) }
             }
         }
     }
 
+    private fun seekToHost(p: Player, positionMs: Long) {
+        Log.i(TAG, "${p.currentPosition - positionMs} ms from the host, seeking")
+        p.seekTo(positionMs)
+    }
+
     /**
      * A song we started for the room just began: learn how long that took, and line up with the
-     * host. The same goes for one that buffered as the host's latest position came in.
+     * host. The same goes for one that buffered as the host's latest position came in; one
+     * that just plays is checked against the host's, moved on to now.
      */
     private fun guestFollow() {
         val p = player ?: return
         if (p.playbackState == Player.STATE_BUFFERING) return
+        // Held or suppressed (a call, another app's sound), the wait is no seek time: that is forgotten.
+        sync.landed(now(), local(p).copy(playing = p.isPlaying))
         if (sync.loadStarted == null) {
-            if (sync.waiting) guestSync()
+            if (sync.waiting) {
+                guestSync()
+            } else if (p.isPlaying && !_state.value.reconnecting) {
+                // While reconnecting the host's last word is old: nothing is sought from it.
+                (sync.check(now(), local(p)) as? GuestStep.Follow)?.seekTo?.let { seekToHost(p, it) }
+            }
             return
         }
         if (!p.isPlaying) return
@@ -799,6 +812,14 @@ class JamSession(
     fun request(cmd: Cmd) {
         val s = _state.value
         if (!s.guest) return
+        // Paused here by the system while the room plays: Play goes on here, and asks nothing.
+        if (cmd == Cmd.Toggle && held && sync.last?.first?.playing == true) {
+            held = false
+            guestSync()
+            // Refused (another app keeps the audio): still held, so the next Play tries here again.
+            if (player?.playWhenReady == false) held = true
+            return
+        }
         if (cmd.isControl && !s.control) {
             note(JamNote.Reason(JamReason.HostOnlyPlayback))
             return

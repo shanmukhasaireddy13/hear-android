@@ -1,5 +1,33 @@
 package io.github.grapedjuice.ytmrs.player
 
+import io.github.grapedjuice.ytmrs.innertube.Resolved
+import io.github.grapedjuice.ytmrs.innertube.Want
+import io.github.grapedjuice.ytmrs.innertube.Who
+
+/** A stream that was found, with the quality that was [asked] for then and the account ([who]) it was asked as. */
+internal class Looked(val stream: Resolved, private val asked: Want, private val who: Who? = null) {
+    /**
+     * Whether it still does when [want] is asked by the account [now]: not after a change of
+     * quality or account, or when High could not be asked for yet.
+     */
+    fun fits(want: Want, now: Who? = null): Boolean = want == asked && now == who && !stream.provisional
+
+    /** Whether it was asked as the account [now]. */
+    fun askedAs(now: Who?): Boolean = now == who
+}
+
+/**
+ * The tag of an item put in its own place again ([StaleStreams]): [had] is the stream the player
+ * held for it, to play should a new one not be had for the network.
+ */
+internal class Replacing(val had: Looked)
+
+/**
+ * A kept [copy] played because asking for the song failed, with [want] asked for: a lesser one
+ * than High wanted is not to be passed on as that.
+ */
+internal fun standIn(copy: Resolved.File, want: Want): Resolved.File = copy.copy(provisional = want.high && !copy.want.high)
+
 /**
  * With crossfade on two players each load the next song: the one playing, to go on without a
  * gap should the fade not come off, and the one that takes over. This passes what the first one

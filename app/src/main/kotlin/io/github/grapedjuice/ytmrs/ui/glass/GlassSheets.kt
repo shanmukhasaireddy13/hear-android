@@ -18,8 +18,8 @@ internal const val TALL_SHEET = 0.9f
 
 /** What a sheet is made of in the Liquid Glass look. */
 @Composable
-internal fun Modifier.glassSheet(shape: CornerBasedShape, tall: Boolean): Modifier =
-    glass(shape, GlassKind.Sheet, strength = if (tall) TALL_SHEET else GlassKind.Sheet.tint)
+internal fun Modifier.glassSheet(shape: CornerBasedShape, tall: Boolean, clear: () -> Float = { 1f }): Modifier =
+    glass(shape, GlassKind.Sheet, strength = if (tall) TALL_SHEET else GlassKind.Sheet.tint, clear = clear)
 
 /** What is on a sheet of glass: in colors that read there, and with nothing for glass to show, as there is never glass on glass. */
 @Composable

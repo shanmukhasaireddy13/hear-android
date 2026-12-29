@@ -74,6 +74,15 @@ class SignInTest {
     )
 
     @Test
+    fun anAddressIsFilledInOnGooglesPageOnly() {
+        assertEquals(SignInSite.YouTube.start + "&Email=some.one%2Btag%40gmail.com", SignInSite.YouTube.startFor("some.one+tag@gmail.com"))
+        // It stays one value of the address it is put in.
+        assertEquals(SignInSite.YouTube.start + "&Email=a%26continue%3Dhttps%3A%2F%2Fevil.example%23", SignInSite.YouTube.startFor("a&continue=https://evil.example#"))
+        for (none in listOf(null, "", " ")) assertEquals(SignInSite.YouTube.start, SignInSite.YouTube.startFor(none))
+        assertEquals(SignInSite.Spotify.start, SignInSite.Spotify.startFor("some.one@gmail.com"))
+    }
+
+    @Test
     fun oneCookieIsTakenOutOfTheLine() {
         assertEquals("AQ-b_c", cookieValue("sp_t=1; sp_dc=AQ-b_c; sp_key=2", "sp_dc"))
         assertEquals("AQ", cookieValue("sp_dc=AQ", "sp_dc"))

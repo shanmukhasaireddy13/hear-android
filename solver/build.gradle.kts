@@ -15,9 +15,9 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
-        // Phones (the release app ships arm64-v8a only) and x86_64 emulators. Elsewhere the
+        // 32-bit and 64-bit ARM phones and x86_64 emulators. Elsewhere the
         // library is missing and signed-in songs that need the solver don't play.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             ndkBuild {
                 arguments += "-j${Runtime.getRuntime().availableProcessors()}"
@@ -33,6 +33,11 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    // The solver's logging does nothing in the JVM tests.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {

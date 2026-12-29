@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What lists leave out or dim, and what a music video in them plays as. */
 class ListPrefs(context: Context) {
     private val app = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + disk)
     private val prefs by lazy { app.getSharedPreferences("lists", Context.MODE_PRIVATE) }
 
     /** Done once the switches are read. */
@@ -59,6 +61,9 @@ class ListPrefs(context: Context) {
             loaded.complete(Unit)
         }
     }
+
+    /** Has what was changed on the disk before it returns. False when it could not be saved. */
+    internal suspend fun flush(): Boolean = withContext(disk) { prefs.edit().commit() }
 
     companion object {
         /** Any kind of video, not a song. One of the account's own uploads always is a song. */

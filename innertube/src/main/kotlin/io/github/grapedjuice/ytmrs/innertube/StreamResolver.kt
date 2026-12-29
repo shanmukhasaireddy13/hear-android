@@ -1,13 +1,20 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.TimeSource
 
 /**
  * Where a stream came from. The signed-in ones asked as the account, for a song refused signed
@@ -23,9 +30,12 @@ enum class Source {
 sealed interface Resolved {
     val source: Source
 
+    /** Standard only because High could not be asked for yet: asked again a moment later it may be High. */
+    val provisional: Boolean get() = false
+
     /** [want] is what the stream was picked for (a high one only when the account got it), for fetching it again. */
-    data class File(val stream: AudioStream, override val source: Source, val want: Want = Want.Play) : Resolved
-    data class Hls(val hls: HlsAudio) : Resolved {
+    data class File(val stream: AudioStream, override val source: Source, val want: Want = Want.Play, override val provisional: Boolean = false) : Resolved
+    data class Hls(val hls: HlsAudio, override val provisional: Boolean = false) : Resolved {
         override val source: Source get() = Source.VisionOsHls
     }
 
@@ -79,9 +89,10 @@ class NeedsAccount(val refused: Refused) : IOException("sign in to play this son
 
 /**
  * Picks the stream for a song: visionOS's file first, iOS Producer for what visionOS calls
- * not available, and HLS once file URLs have been cut off on this network. Signed in, a
- * song refused signed out (Premium-only, age-restricted) is asked for again as the account
- * before giving up, and the account's own uploads are asked for that way from the start:
+ * not available, and HLS for a while after file URLs were cut off on this network. Signed in, a
+ * song refused signed out (Premium-only, age-restricted, or its files cut off part way) is
+ * asked for again as the account before giving up, and the account's own uploads are asked
+ * for that way from the start:
  * as the Samsung TV and the Cobalt TV (their URLs solved with the player script, with
  * [scripts]), visionOS, iOS Producer, then the embedded web player and YouTube Music's web
  * player. With Premium and high quality on, every song, uploads too, is asked for as
@@ -91,14 +102,20 @@ class StreamResolver(
     private val api: InnerTube,
     private val clock: () -> Long = System::currentTimeMillis,
     private val scripts: PlayerScript? = null,
+    /** Told why a song wanted in High got standard quality. Never an address, a cookie or a name. */
+    private val log: (String) -> Unit = {},
+    /** How long a song about to play waits for the Premium check and the player script together. */
+    private val scriptWaitMs: Long = SCRIPT_WAIT_MS,
+    /** What [scriptWaitMs] is measured with. */
+    private val timer: TimeSource = TimeSource.Monotonic,
 ) {
     val players = PlayerApi(api)
 
     /**
-     * Set once a file URL was refused (HTTP 403) even after fresh URLs: this network cuts
-     * visionOS files off, so play HLS first from now on.
+     * When a visionOS file URL was last refused (HTTP 403) even after fresh URLs, null if never:
+     * for ten minutes from then this network is taken to cut those files off, and HLS is played first.
      */
-    @Volatile var visionosHls: Boolean = false
+    @Volatile private var visionosRefusedAt: Long? = null
 
     /**
      * The format a song is picked in, asked for at each resolve (the quality setting, and the
@@ -106,21 +123,53 @@ class StreamResolver(
      */
     @Volatile var wantNow: () -> Want = { Want.Play }
 
+    /**
+     * Whether the person said the account has YouTube Music Premium, for when the check misses
+     * it: it is not asked then.
+     */
+    @Volatile var premiumByHand: () -> Boolean = { false }
+
+    /**
+     * Whether an earlier check said the account has Premium: then its songs wait for this one even
+     * after a failure. It is not a yes by itself.
+     */
+    @Volatile var premiumKnown: () -> Boolean = { false }
+
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val warming = AtomicBoolean(false)
+
+    /** The one warm-up of the player script there is at a time. */
+    private var warming: Job? = null
 
     @Volatile private var premium: PremiumCheck? = null
 
-    /** The account's Premium answer, kept for the session it was asked for; a failure is asked again after five minutes. */
-    private class PremiumCheck(val session: Pair<Int, String?>, val premium: Boolean?, val at: Long)
+    /** The Premium check under way, and the account it is about: two that want to know at once ask once. */
+    private var asking: Pair<Who, Deferred<Boolean?>>? = null
+
+    /** How many times [forgetPremium] ran: a check begun before the last one is not filed. */
+    private var forgotten = 0
+
+    /** The account's Premium answer, kept for the account and channel it was asked for; a failure is asked again after [PREMIUM_RETRY_MS]. */
+    private class PremiumCheck(val who: Who, val premium: Boolean?, val at: Long)
+
+    /** The songs that ended without an answer to the Premium check, or went ahead without one as it had failed lately: asked again, they wait. */
+    private val letGo = ConcurrentHashMap.newKeySet<String>()
 
     private val refusals = ConcurrentHashMap<String, Long>()
 
-    /** Remembers for ten minutes that [source] refused [videoId]'s stream. */
-    fun noteRefusal(videoId: String, source: Source) {
+    /**
+     * Remembers for ten minutes that [source] refused [videoId]'s stream. A refusal from
+     * [Source.VisionOs] also puts every song on HLS first, for ten minutes from the latest one.
+     * True when it is news, so the next try is of another stream; false when it was remembered already.
+     */
+    fun noteRefusal(videoId: String, source: Source): Boolean {
+        val news = !refused(videoId, source)
         refusals["$videoId|$source"] = clock()
-        if (source == Source.VisionOs) visionosHls = true
+        if (source == Source.VisionOs) visionosRefusedAt = clock()
+        return news
     }
+
+    /** Whether songs are played over HLS first just now, where there is no Opus to be had. */
+    val onHls: Boolean get() = visionosRefusedAt?.let { clock() - it < REFUSAL_KEPT_MS } == true
 
     private fun refused(videoId: String, source: Source): Boolean {
         val at = refusals["$videoId|$source"] ?: return false
@@ -134,24 +183,72 @@ class StreamResolver(
 
     /**
      * The song's file in [want]'s format, never HLS: for a download, which is kept as the
-     * file it is.
+     * file it is. With [prepare], as a download needs, high quality waits for the player
+     * script however long that takes; without it, only as long as a song about to play does.
      */
-    suspend fun resolveFile(videoId: String, want: Want, uploaded: Boolean = false): Resolved.File =
-        resolve(videoId, want, hls = false, uploaded) as Resolved.File
+    suspend fun resolveFile(videoId: String, want: Want, uploaded: Boolean = false, prepare: Boolean = true): Resolved.File =
+        resolve(videoId, want, hls = false, uploaded, prepare) as Resolved.File
 
-    private suspend fun resolve(videoId: String, asked: Want, hls: Boolean, uploaded: Boolean): Resolved {
+    private suspend fun resolve(videoId: String, asked: Want, hls: Boolean, uploaded: Boolean, prepare: Boolean = false): Resolved {
         // High quality is for a Premium account's own player: any other case plays standard
         // quality, quietly (as the desktop app does).
         val want = asked.standard
         // Only the account that uploaded a song may play it: no use asking signed out.
-        if (uploaded) {
-            if (api.account == null) throw NeedsAccount(Refused("LOGIN_REQUIRED", "an upload plays only for the account it belongs to"))
-            // Every client that serves an upload needs the player script: skipping the high one while it isn't ready would save nothing.
-            high(videoId, asked, prepare = true)?.let { return it }
-            return signedIn(videoId, want, uploaded = true) ?: throw IOException("the account's upload couldn't be resolved")
+        if (uploaded && api.account == null) throw NeedsAccount(Refused("LOGIN_REQUIRED", "an upload plays only for the account it belongs to"))
+        var early = false
+        var unready = false
+        fun passing(waiting: Boolean) {
+            early = true
+            if (waiting) unready = true
         }
-        high(videoId, asked)?.let { return it }
-        if (hls && visionosHls && !refused(videoId, Source.VisionOsHls)) {
+        val wait = Wait(full = prepare)
+        // For a song only the account plays: High once more, waited for in full, if it was
+        // only not ready. The signed-in clients would wait for the player script anyway.
+        val highAgain: suspend () -> Resolved.File? = {
+            if (!unready) {
+                null
+            } else {
+                early = false
+                high(videoId, asked, uploaded, Wait(full = true), ::passing)
+            }
+        }
+        val found = try {
+            high(videoId, asked, uploaded, wait, ::passing)?.let { return it }
+            if (uploaded) {
+                signedIn(videoId, want, uploaded = true) ?: throw IOException("the account's upload couldn't be resolved")
+            } else {
+                standardStream(videoId, want, hls, wait, highAgain)
+            }
+        } finally {
+            // After the song's own solving, which a newer player would not fit.
+            scripts?.takeIf { it.stale }?.let { warmUp(it) }
+        }
+        return when {
+            !early -> found
+            found is Resolved.File -> found.copy(provisional = true)
+            found is Resolved.Hls -> found.copy(provisional = true)
+            else -> found
+        }
+    }
+
+    /**
+     * How long a song still waits for what is being fetched for it: [scriptWaitMs] in all, or
+     * with [full] as long as it takes. Giving up on a wait does not stop what was waited for.
+     */
+    private inner class Wait(val full: Boolean) {
+        private var leftMs = scriptWaitMs
+
+        suspend fun on(job: Job, inFull: Boolean = full) {
+            if (inFull) return job.join()
+            val from = timer.markNow()
+            withTimeoutOrNull(leftMs) { job.join() }
+            leftMs = (leftMs - from.elapsedNow().inWholeMilliseconds).coerceAtLeast(0)
+        }
+    }
+
+    /** The stream of a song that is not an upload, in the standard quality [want]. */
+    private suspend fun standardStream(videoId: String, want: Want, hls: Boolean, wait: Wait, highAgain: suspend () -> Resolved.File?): Resolved {
+        if (hls && onHls && !refused(videoId, Source.VisionOsHls)) {
             try {
                 return Resolved.Hls(players.hlsAudio(videoId, api.visitorData()))
             } catch (e: Refused) {
@@ -162,17 +259,46 @@ class StreamResolver(
             }
         }
         if (refused(videoId, Source.VisionOs)) {
-            if (refused(videoId, Source.IosProducer)) throw IOException("this song's stream was refused")
-            return Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
+            // Files cut off for someone signed out can still be whole for the account: the TVs'
+            // are, and they have Opus. iOS Producer, which is AAC only, comes after them. The
+            // clients that need the player script are left for last when it is not ready in time.
+            var noScript = false
+            val scripts = scripts
+            if (!wait.full && api.account != null && scripts != null && !scripts.ready) {
+                wait.on(warmUp(scripts))
+                noScript = !scripts.ready
+            }
+            // A song about to play doesn't sit through one slow client after another.
+            var slow = false
+            val timedOut: (() -> Unit)? = if (wait.full) null else ({ slow = true })
+            // Without Premium the web players' files stop after about 1 MiB: iOS Producer's don't.
+            val webLast = !premiumConfirmed()
+            signedIn(videoId, want, timedOut = timedOut) { (!noScript || !it.player.js) && !(webLast && it.web) }?.let { return it }
+            val failed = if (refused(videoId, Source.IosProducer)) {
+                IOException("this song's stream was refused")
+            } else {
+                try {
+                    return Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
+                } catch (e: IOException) {
+                    e
+                }
+            }
+            // Nothing else plays it: then the script is worth waiting for after all, and so
+            // are the web players.
+            if (!slow && (noScript || webLast)) {
+                signedIn(videoId, want, timedOut = timedOut) { if (noScript) it.player.js else it.web }?.let { return it }
+            }
+            throw failed
         }
         return try {
             Resolved.File(visionOs(videoId, want, fresh = false), Source.VisionOs, want)
         } catch (e: Refused) {
             when {
-                e.needsAccount -> signedIn(videoId, want) ?: throw NeedsAccount(e)
+                e.needsAccount -> highAgain() ?: signedIn(videoId, want) ?: throw NeedsAccount(e)
                 // Gone, region-blocked, Made for Kids, or the account's own upload: as the
                 // account first, then iOS Producer, which plays Made for Kids songs.
-                e.notAvailable -> signedIn(videoId, want) ?: try {
+                e.notAvailable -> highAgain() ?: signedIn(videoId, want) ?: try {
+                    if (refused(videoId, Source.IosProducer)) throw e
                     Resolved.File(iosProducer(videoId), Source.IosProducer, Want.Aac)
                 } catch (_: IOException) {
                     throw e
@@ -188,41 +314,155 @@ class StreamResolver(
     /**
      * The 256 kbps stream of YouTube Music's web player for a Premium account, when [asked] wants
      * it: null (standard quality) signed out, without Premium (a plain account's web files stop
-     * after about 1 MiB), while the player script is not prepared yet (it is, in the background,
-     * so the next song has it; with [prepare], it is waited for instead), for a song that player
-     * refused lately, or when it fails.
+     * after about 1 MiB), for a song that player refused lately, when the Premium check or the
+     * player script is not ready in time ([wait]; both go on, so a later song has them), when
+     * there is nothing at 256 kbps, or when it fails. [passing] is told when asking again a
+     * moment later may well do better, and whether it was only not ready.
      */
-    private suspend fun high(videoId: String, asked: Want, prepare: Boolean = false): Resolved.File? {
+    private suspend fun high(videoId: String, asked: Want, uploaded: Boolean, wait: Wait, passing: (waiting: Boolean) -> Unit): Resolved.File? {
         if (!asked.high) return null
-        val session = api.account ?: return null
-        val scripts = scripts ?: return null
-        if (!prepare && !scripts.ready) {
-            if (warming.compareAndSet(false, true)) background.launch { try { scripts.warm() } finally { warming.set(false) } }
+        fun lower(why: String): Resolved.File? {
+            log("$videoId: standard quality instead of High: $why")
             return null
         }
-        if (refused(videoId, Source.WebMusicSignedIn) || !isPremium(session)) return null
+        val session = api.account ?: return lower("signed out, so not Premium")
+        val scripts = scripts ?: return lower("no script solver")
+        if (refused(videoId, Source.WebMusicSignedIn)) {
+            passing(false)
+            return lower("refused lately")
+        }
+        // Asked before the script is waited for: without Premium there is nothing to wait for.
+        // A check that failed lately is likely to be slow to fail again: songs skipped through
+        // don't each wait for that. The one asked for again does, and has the answer, and so does
+        // any song of an account that had Premium before.
+        val failed = failedLately(session.who)
+        val check = premiumCheck(session)
+        if (wait.full || !failed || premiumKnown() || !letGo.add(videoId)) wait.on(check)
+        if (!check.isCompleted) {
+            letGo.add(videoId)
+            // A song that didn't wait because the check keeps failing doesn't wait for it in full
+            // later on either ([highAgain]).
+            passing(premiumKnown() || !failed)
+            return lower("Premium check not answered yet")
+        }
+        when (check.await()) {
+            false -> return lower("not Premium")
+            null -> {
+                letGo.add(videoId)
+                passing(false)
+                return lower("Premium check failed")
+            }
+            true -> Unit
+        }
+        if (!scripts.ready) {
+            // Every client that serves an upload needs the script: skipping this one would save nothing.
+            wait.on(warmUp(scripts), inFull = wait.full || uploaded)
+            if (!scripts.ready) {
+                passing(true)
+                return lower("script not ready")
+            }
+        }
         val client = SIGNED_IN_ORDER.first { it.source == Source.WebMusicSignedIn }
         return try {
-            Resolved.File(signedInStream(videoId, client, asked, session), Source.WebMusicSignedIn, asked)
+            val stream = signedInStream(videoId, client, asked, session)
+            if (stream.itag in PREMIUM_ITAGS) return Resolved.File(stream, Source.WebMusicSignedIn, asked)
+            // Less than 256 kbps: visionOS has the same Opus. Where its files are out, this
+            // player's Opus is better than the AAC left after it.
+            // An upload is never asked of visionOS: its other clients come next. Premium only
+            // said by hand may be none, and then this file stops after about 1 MiB.
+            val elsewhereAac = !uploaded && !premiumByHand() && stream.opus && (refused(videoId, Source.VisionOs) || onHls)
+            lower("no 256 kbps format, itag ${stream.itag}")
+            // Kept as the standard file it is, never as a 256 kbps one.
+            if (elsewhereAac) Resolved.File(stream, Source.WebMusicSignedIn, asked.standard) else null
         } catch (e: Refused) {
             if (e.needsAccount) premium = null
-            null
-        } catch (_: IOException) {
-            null
+            lower("${e.javaClass.simpleName} ${e.status}")
+        } catch (e: IOException) {
+            // The network or a server's error passes: a moment later it may well be High. A request
+            // turned down, or an answer with no stream in it, would only come again.
+            if (e !is NoStream && !(e is ApiError && e.status < 500 && e.status != 429)) passing(false)
+            lower(e.javaClass.simpleName + if (e is ApiError) " ${e.status}" else "")
         }
     }
 
-    /** Whether [session]'s account has Premium (asked once per session, again after a failed ask). */
-    suspend fun isPremium(session: Session): Boolean {
-        val key = session.sessionIndex to session.pageId
-        premium?.let { c -> if (c.session == key && (c.premium != null || clock() - c.at < PREMIUM_RETRY_MS)) return c.premium == true }
-        val answer = try {
-            api.isPremium(session)
-        } catch (_: IOException) {
-            null
-        }
-        premium = PremiumCheck(key, answer, clock())
-        return answer == true
+    /** Starts preparing the player script, or gives the warm-up that is under way. */
+    @Synchronized
+    private fun warmUp(scripts: PlayerScript): Job =
+        warming?.takeIf { it.isActive } ?: background.launch { scripts.warm() }.also { warming = it }
+
+    /**
+     * Prepares the player script ahead of the first song in high quality, unless the account is
+     * known not to have Premium: without it the script is not wanted.
+     */
+    suspend fun warmHigh() {
+        val session = api.account ?: return
+        val scripts = scripts ?: return
+        if (premiumCheck(session).await() != false) warmUp(scripts)
+    }
+
+    /**
+     * Whether the signed-in account may have Premium: false signed out, and once it was said not
+     * to. Never asks or waits.
+     */
+    fun mayHavePremium(): Boolean {
+        val session = api.account ?: return false
+        if (premiumByHand()) return true
+        val check = premium ?: return true
+        return check.who != session.who || check.premium != false
+    }
+
+    /** Whether the account's Premium check has said yes: [premiumByHand] is not one. */
+    private fun premiumConfirmed(): Boolean {
+        val who = api.account?.who ?: return false
+        return premium?.let { it.who == who && it.premium == true } == true
+    }
+
+    /** Whether [session]'s account has Premium (asked once per account and channel, again after a failed ask). */
+    suspend fun isPremium(session: Session): Boolean = premiumCheck(session).await() == true
+
+    @Synchronized
+    private fun failedLately(who: Who): Boolean =
+        premium?.let { it.who == who && it.premium == null && clock() - it.at < PREMIUM_FAILED_MS } == true
+
+    /** Forgets what was said of Premium, also by a check still under way: for a sign-in or sign-out. */
+    @Synchronized
+    fun forgetPremium() {
+        forgotten++
+        premium = null
+        asking = null
+        letGo.clear()
+    }
+
+    /**
+     * What [isPremium] goes by, null for a check that failed, now or a moment ago: the answer
+     * kept, else the one check under way for the account. It runs on its own, so it is finished
+     * and kept when whoever asked stops waiting.
+     */
+    @Synchronized
+    private fun premiumCheck(session: Session): Deferred<Boolean?> {
+        if (premiumByHand()) return CompletableDeferred<Boolean?>(true)
+        val key = session.who
+        val kept = premium
+        if (kept != null && kept.who == key && (kept.premium != null || clock() - kept.at < PREMIUM_RETRY_MS)) return CompletableDeferred(kept.premium)
+        asking?.let { (who, check) -> if (who == key && check.isActive) return check }
+        val begun = forgotten
+        return background.async {
+            val answer = try {
+                api.isPremium(session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The network, or an answer that can't be read.
+                null
+            }
+            // An answer that comes after a switch of account does not take the new one's place.
+            synchronized(this@StreamResolver) {
+                val now = api.account?.who
+                if (begun == forgotten && (now == null || now == key)) premium = PremiumCheck(key, answer, clock())
+                if (answer != null) letGo.clear()
+            }
+            answer
+        }.also { asking = key to it }
     }
 
     /**
@@ -232,12 +472,19 @@ class StreamResolver(
      * Premium. The clients whose URLs the player script finishes are skipped without
      * [scripts], and so is any client whose stream was refused (a file cut off part way) in
      * the last ten minutes, so a retry goes on to the next one. An [uploaded] song skips the
-     * clients that never serve uploads. Null signed out, or when none plays it.
+     * clients that never serve uploads. With [timedOut], the first request that times out ends
+     * the asking and is told. Null signed out, or when none plays it.
      */
-    private suspend fun signedIn(videoId: String, want: Want, uploaded: Boolean = false): Resolved.File? {
+    private suspend fun signedIn(
+        videoId: String,
+        want: Want,
+        uploaded: Boolean = false,
+        timedOut: (() -> Unit)? = null,
+        which: (SignedInClient) -> Boolean = { true },
+    ): Resolved.File? {
         val session = api.account ?: return null
         for (client in SIGNED_IN_ORDER) {
-            if (uploaded && !client.uploads) continue
+            if (uploaded && !client.uploads || !which(client)) continue
             if (refused(videoId, client.source)) continue
             if (client.player.js && scripts == null) continue
             try {
@@ -248,10 +495,18 @@ class StreamResolver(
                     delay(UNPLAYABLE_RETRY_MS)
                     try {
                         return Resolved.File(signedInStream(videoId, client, want, session), client.source, want)
-                    } catch (_: IOException) {
+                    } catch (again: IOException) {
+                        if (timedOut != null && again is InterruptedIOException) {
+                            timedOut()
+                            return null
+                        }
                     }
                 }
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                if (timedOut != null && e is InterruptedIOException) {
+                    timedOut()
+                    return null
+                }
             }
         }
         return null
@@ -300,12 +555,21 @@ class StreamResolver(
      * for AAC only, and whether it serves the account's [uploads] (the iOS clients give only
      * a short preview of one).
      */
-    internal class SignedInClient(val player: PlayerClient, val source: Source, val aacOnly: Boolean = false, val uploads: Boolean = true)
+    internal class SignedInClient(val player: PlayerClient, val source: Source, val aacOnly: Boolean = false, val uploads: Boolean = true) {
+        val web: Boolean get() = player == PlayerClient.WEB_EMBEDDED || player == PlayerClient.WEB_REMIX
+    }
 
     internal companion object {
         const val REFUSAL_KEPT_MS = 10 * 60 * 1000L
         const val UNPLAYABLE_RETRY_MS = 300L
-        const val PREMIUM_RETRY_MS = 5 * 60 * 1000L
+        /** Less than a prepared song waits before it is asked for again, so that this asks anew. */
+        const val PREMIUM_RETRY_MS = 4 * 1000L
+        /** How long after a failed check a song's first ask doesn't wait for the next one. */
+        const val PREMIUM_FAILED_MS = 30 * 1000L
+        const val SCRIPT_WAIT_MS = 4_000L
+
+        /** Premium's 256 kbps formats: Opus and AAC. */
+        private val PREMIUM_ITAGS = setOf(774, 141)
 
         /**
          * The clients asked as the account, in order. The web players come last: without

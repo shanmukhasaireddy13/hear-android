@@ -28,17 +28,46 @@ private fun Ui.busy(target: Target, block: suspend () -> Unit) {
 
 internal suspend fun Ui.album(id: String): AlbumPage? = (pages.album(id).state.first { it !is Load.Loading } as? Load.Ready)?.value
 
-private suspend fun Ui.artist(id: String): ArtistPage? = (pages.artist(id).state.first { it !is Load.Loading } as? Load.Ready)?.value
-
-/** [block] with the album, or a toast when it did not load. */
-private suspend fun Ui.withAlbum(id: String, block: suspend (AlbumPage) -> Unit) {
-    val p = album(id)
-    if (p == null) toast(string(R.string.error_generic)) else block(p)
+/** [block] with the album, or [failed] (a toast) with why it did not load. */
+private suspend fun Ui.withAlbum(id: String, failed: (Int) -> Unit = { toast(string(R.string.error_generic)) }, block: suspend (AlbumPage) -> Unit) {
+    when (val load = pages.album(id).state.first { it !is Load.Loading }) {
+        is Load.Ready -> block(load.value)
+        is Load.Failed -> failed(load.message)
+        Load.Loading -> {}
+    }
 }
 
-private suspend fun Ui.withArtist(id: String, block: suspend (ArtistPage) -> Unit) {
-    val p = artist(id)
-    if (p == null) toast(string(R.string.error_generic)) else block(p)
+private suspend fun Ui.withArtist(id: String, failed: (Int) -> Unit = { toast(string(R.string.error_generic)) }, block: suspend (ArtistPage) -> Unit) {
+    when (val load = pages.artist(id).state.first { it !is Load.Loading }) {
+        is Load.Ready -> block(load.value)
+        is Load.Failed -> failed(load.message)
+        Load.Loading -> {}
+    }
+}
+
+/**
+ * With no network: what is on the phone of the album, playlist or artist [card] opens, and what
+ * playing it is named after. Null with a network, and when nothing of it was downloaded.
+ */
+internal fun Ui.downloadedOf(card: Card): Pair<DownloadedPage, PlaySource>? = if (offline.online.value) null else downloadsOf(card)
+
+private fun Ui.downloadsOf(card: Card): Pair<DownloadedPage, PlaySource>? {
+    val kept = OnDownloads(offline.index.entries.value, offline.lists.entries.value)
+    return when (val t = card.target) {
+        is Target.Album -> kept.page(t.id)?.let { it to PlaySource(SourceKind.Album, card.title, t.id, it.by) }
+        is Target.Playlist -> kept.page(t.id)?.let { it to PlaySource(SourceKind.Playlist, card.title, t.id) }
+        is Target.Artist -> kept.artist(t.id)?.let { it to PlaySource(SourceKind.Artist, card.title, t.id) }
+        is Target.Song -> null
+    }
+}
+
+/**
+ * What [card] was to play did not load, for the reason [why]: [use] gets its downloads when it was
+ * for want of a network (one with no internet counts as there), else the toast says so.
+ */
+private fun Ui.orDownloads(card: Card, why: Int, use: (DownloadedPage, PlaySource) -> Unit) {
+    val down = if (why == R.string.error_offline) downloadsOf(card) else null
+    if (down != null) use(down.first, down.second) else toast(string(R.string.error_generic))
 }
 
 /**
@@ -49,13 +78,19 @@ private suspend fun Ui.withArtist(id: String, block: suspend (ArtistPage) -> Uni
 fun Ui.playCard(card: Card) = playCard(card, shuffle = false)
 
 private fun Ui.playCard(card: Card, shuffle: Boolean) {
+    val play = { page: DownloadedPage, source: PlaySource -> player.playAll(if (shuffle) page.tracks.shuffled() else page.tracks, source) }
+    downloadedOf(card)?.let { (page, source) ->
+        play(page, source)
+        return
+    }
+    val failed = { why: Int -> orDownloads(card, why) { page, source -> play(page, source) } }
     when (val t = card.target) {
         is Target.Song -> player.play(t.track)
-        is Target.Playlist -> busy(t) { playPlaylistNow(t.id, card.title, shuffle) }
+        is Target.Playlist -> busy(t) { playPlaylistNow(t.id, card.title, shuffle, failed = failed) }
         is Target.Album -> busy(t) {
-            withAlbum(t.id) { p -> if (p.tracks.isNotEmpty()) player.playAll(if (shuffle) p.tracks.shuffled() else p.tracks, albumSource(p, t.id)) }
+            withAlbum(t.id, failed) { p -> if (p.tracks.isNotEmpty()) player.playAll(if (shuffle) p.tracks.shuffled() else p.tracks, albumSource(p, t.id)) }
         }
-        is Target.Artist -> busy(t) { withArtist(t.id) { p -> playArtistNow(p, shuffle) } }
+        is Target.Artist -> busy(t) { withArtist(t.id, failed) { p -> playArtistNow(p, shuffle, failed) } }
     }
 }
 
@@ -76,14 +111,24 @@ private fun Ui.cardRadio(card: Card) {
 
 /** A playlist's or album's songs, then Play next or Add to queue with them, and a toast with Undo. */
 private fun Ui.queueCard(card: Card, next: Boolean) {
+    downloadedOf(card)?.let { (page, source) ->
+        queueTracks(page.tracks, source, card.title, next)
+        return
+    }
     scope.launch {
+        var why = R.string.error_generic
         val (tracks, source) = when (val t = card.target) {
-            is Target.Playlist -> tracksOf(t.id) to PlaySource(SourceKind.Playlist, card.title, t.id)
-            is Target.Album -> album(t.id).let { p -> p?.tracks to p?.let { albumSource(it, t.id) } }
+            is Target.Playlist -> tracksOf(t.id) { why = it } to PlaySource(SourceKind.Playlist, card.title, t.id)
+            is Target.Album -> {
+                val load = pages.album(t.id).state.first { it !is Load.Loading }
+                if (load is Load.Failed) why = load.message
+                val p = (load as? Load.Ready)?.value
+                p?.tracks to p?.let { albumSource(it, t.id) }
+            }
             else -> return@launch
         }
         if (tracks.isNullOrEmpty()) {
-            toast(string(R.string.error_generic))
+            orDownloads(card, why) { page, from -> queueTracks(page.tracks, from, card.title, next) }
             return@launch
         }
         queueTracks(tracks, source, card.title, next)
@@ -115,6 +160,8 @@ fun Ui.openCardMenu(card: Card) {
         is Target.Artist -> "https://music.youtube.com/channel/${t.id}"
         is Target.Song -> null
     }.takeIf { !uploaded }
+    // Radio, Download and Export need the network.
+    val online = offline.online.value
     val pageLabel = when (t) {
         is Target.Album -> R.string.go_to_album
         is Target.Artist -> R.string.go_to_artist
@@ -129,11 +176,11 @@ fun Ui.openCardMenu(card: Card) {
                 if (collection) Action(Icons.ListStart, string(R.string.play_next), part = MenuPart.Top) { queueCard(card, next = true) } else null,
                 if (collection) Action(Icons.ListPlus, string(R.string.add_to_queue), part = MenuPart.Top) { queueCard(card, next = false) } else null,
                 routeFor(card)?.let { r -> Action(when (t) { is Target.Artist -> Icons.User; is Target.Album -> Icons.Disc; else -> Icons.ListMusic }, string(pageLabel), part = MenuPart.Go) { go(r) } },
-                if (t is Target.Playlist && Podcasts.listsEpisodes(t.id)) null else Action(Icons.Radio, string(R.string.start_radio), part = if (collection) MenuPart.Go else MenuPart.Top) { cardRadio(card) },
-                if (collection && !mix) Action(Icons.Download, string(R.string.download)) { downloadCard(card) } else null,
+                if (!online || t is Target.Playlist && Podcasts.listsEpisodes(t.id)) null else Action(Icons.Radio, string(R.string.start_radio), part = if (collection) MenuPart.Go else MenuPart.Top) { cardRadio(card) },
+                if (online && collection && !mix) Action(Icons.Download, string(R.string.download)) { downloadCard(card) } else null,
                 pinAction(card),
                 albumSaveAction(card),
-                if (t is Target.Playlist && !mix) exportAction(card.title) { allTracksOf(t.id) } else null,
+                if (online && t is Target.Playlist && !mix) exportAction(card.title) { allTracksOf(t.id) } else null,
                 shareUrl?.let { url -> Action(Icons.Share, string(R.string.share), part = if (collection) MenuPart.Own else MenuPart.Top) { shareLink(card.title, url) } },
             ),
         ),
@@ -153,8 +200,8 @@ private fun Ui.albumSaveAction(card: Card): Action? {
 /** Downloads a playlist's or album's every song, as its page's Download does. */
 private fun Ui.downloadCard(card: Card) {
     when (val t = card.target) {
-        is Target.Playlist -> downloadAll(t.id) { allTracksOf(t.id) }
-        is Target.Album -> downloadAll(t.id) { album(t.id)?.tracks }
+        is Target.Playlist -> downloadAll(t.id, card) { allTracksOf(t.id) }
+        is Target.Album -> downloadAll(t.id, card) { album(t.id)?.tracks }
         else -> {}
     }
 }

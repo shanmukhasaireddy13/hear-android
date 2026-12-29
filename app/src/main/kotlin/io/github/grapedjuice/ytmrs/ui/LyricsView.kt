@@ -3,19 +3,15 @@ package io.github.grapedjuice.ytmrs.ui
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,8 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -46,20 +41,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,8 +57,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -79,11 +68,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.LyricLine
 import io.github.grapedjuice.ytmrs.innertube.Lyrics
 import io.github.grapedjuice.ytmrs.innertube.LyricsProvider
 import io.github.grapedjuice.ytmrs.innertube.LyricsSet
@@ -95,11 +86,22 @@ import io.github.grapedjuice.ytmrs.player.toTrack
 import io.github.grapedjuice.ytmrs.ui.glass.FILLED
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
 import io.github.grapedjuice.ytmrs.ui.glass.playerGlass
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricDp
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricShare
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricSize
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsColumn
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsFont
+import io.github.grapedjuice.ytmrs.ui.lyrics.LyricsStyle
+import io.github.grapedjuice.ytmrs.ui.lyrics.PlainLyrics
+import io.github.grapedjuice.ytmrs.ui.lyrics.edgeAlpha
+import io.github.grapedjuice.ytmrs.ui.lyrics.edgeZone
+import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLaid
+import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLyricsInk
+import io.github.grapedjuice.ytmrs.ui.lyrics.rememberLyricsStyle
+import io.github.grapedjuice.ytmrs.ui.material.materialTonal
 import io.github.grapedjuice.ytmrs.ui.material.playShape
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import io.github.grapedjuice.ytmrs.ui.np.PText
 import io.github.grapedjuice.ytmrs.ui.np.PDim
@@ -169,28 +171,30 @@ fun rememberSongLyrics(ui: Ui, queue: QueueView, up: Boolean = true): SongLyrics
     return SongLyrics(track, load, lyrics, prefs, options, into) { attempt++ }
 }
 
-/** Where the lyrics are now, in ms: every frame while [run], else once (and on a seek or song change). */
+/**
+ * Where the lyrics are now, in ms, going by the player's [position]: asked anew each time while [run], else
+ * once (and on a seek or song change). It doesn't step back without one of those, see [SteadyPlace].
+ */
 @Composable
-internal fun lyricsClock(ui: Ui, state: PlayerState, run: Boolean): () -> Long {
-    var pos by remember { mutableLongStateOf(ui.player.positionMs()) }
-    LaunchedEffect(run, state.mediaId, state.isPlaying, state.jumps) {
-        pos = ui.player.positionMs()
-        while (run) withFrameMillis { pos = ui.player.positionMs() }
-    }
-    return { pos }
+internal fun lyricsClock(state: PlayerState, run: Boolean, position: () -> Long): () -> Long {
+    val now by rememberUpdatedState(position)
+    val player by rememberUpdatedState(state)
+    val running by rememberUpdatedState(run)
+    // One for as long as this is up: a pause must not forget the place.
+    val steady = remember { SteadyPlace() }
+    val last = remember { longArrayOf(steady.at(position(), state.mediaId, state.jumps)) }
+    val read = remember { { steady.at(now(), player.mediaId, player.jumps).also { last[0] = it } } }
+    LaunchedEffect(run, state.mediaId, state.isPlaying, state.jumps) { read() }
+    return remember { { if (running) read() else last[0] } }
 }
-
-private val ScrollEase = CubicBezierEasing(0.86f, 0f, 0.2f, 1f)
-private const val RESUME_MS = 5000L
 
 /** How long a lookup waits for a song's length when its track does not say. */
 private const val LENGTH_WAIT_MS = 15_000L
 
 /**
- * The Lyrics screen inside Now Playing: the sung line held at 37% of the view, word by word
- * (a soft lit edge and a glow) or line by line, or the plain text. Tap a line to play from
- * it. Scrolling by hand stops the following for 5 s, or until "Back to current line".
- * It animates only while the song plays and the screen is up.
+ * The Lyrics screen inside Now Playing: the sung line held at 37% of the view, its words lighting
+ * up as they are sung, or the plain text. Tap a line to play from it. Scrolling by hand stops the
+ * following for 5 s, or until "Back to current line". Its frames stop once nothing on it moves.
  */
 @Composable
 fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?, shown: Boolean) {
@@ -199,7 +203,7 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
     val lyrics = song?.lyrics
     val sync = lyrics?.let { LyricsTiming.shownSync(it, options.wordSync) } ?: LyricsSync.None
     val playing = state.isPlaying && shown
-    val clock = lyricsClock(ui, state, playing && sync != LyricsSync.None)
+    val clock = lyricsClock(state, playing && sync != LyricsSync.None, ui.player::positionMs)
     KeepScreenOn(shown && options.keepScreenOn)
 
     // Bumped by every touch: the controls go a while after the last.
@@ -215,10 +219,12 @@ fun LyricsScreen(ui: Ui, state: PlayerState, queue: QueueView, song: SongLyrics?
         val stay = !options.hideControls || !playing || sync == LyricsSync.None || picking.on || ui.sheet != Sheet.None || ui.over != Sheet.None
         HidingBars(ui.lyricsBars, stay, touches)
         LyricsPane(
-            ui, song, sync, options, clock,
+            song, sync, options, clock, playing, state.jumps,
             sheetOpen = ui.over == Sheet.LyricsOptions || ui.sheet == Sheet.LyricsOptions || ui.sheet == Sheet.Custom,
-            follow, Modifier.weight(1f).fillMaxWidth(), picking, texts,
-        ) { if (song != null) ui.openLyricsSearch(song.track) }
+            follow = follow, seekTo = ui.player::seekTo, modifier = Modifier.weight(1f).fillMaxWidth(), picking = picking, texts = texts,
+            onFull = { ui.toast(ui.string(R.string.lyrics_pick_full, LyricsShare.MOST_LINES)) },
+            onSearch = { if (song != null) ui.openLyricsSearch(song.track) },
+        )
         Box(Modifier.graphicsLayer { alpha = ui.lyricsBars.value }) {
             if (picking.on && song != null) PickBar(ui, picking, song.track, texts) else LyricsBottomBar(ui, state)
         }
@@ -239,44 +245,45 @@ internal fun KeepScreenOn(on: Boolean) {
 /**
  * The lyrics themselves, fading out at both ends, or why there are none; and the way back to the
  * line being sung. With [sheetOpen] that line is held higher, where it still shows. Lines can be
- * picked when there is a [picking], and other lyrics looked for with [onSearch].
+ * picked when there is a [picking] ([onFull] when it takes no more), and other lyrics looked for with [onSearch].
+ * [clock] is where the song is, [jumps] counts its jumps, and [seekTo] takes it to a place.
  */
 @Composable
 internal fun LyricsPane(
-    ui: Ui,
     song: SongLyrics?,
     sync: LyricsSync,
     options: LyricsOptions,
     clock: () -> Long,
+    playing: Boolean,
+    jumps: Int,
     sheetOpen: Boolean,
     follow: Follow,
+    seekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    margin: Dp = LyricDp.MARGIN.dp,
     picking: Picking? = null,
     texts: List<String> = emptyList(),
+    onFull: () -> Unit = {},
     onSearch: (() -> Unit)? = null,
 ) {
-    val density = LocalDensity.current
     val lyrics = song?.lyrics
     Box(modifier) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(0.03f to Color.Transparent, 0.17f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-        ) {
-            val viewH = with(density) { maxHeight.toPx() }
-            when {
-                song == null -> {}
-                song.load is Load.Loading -> LyricsSkeleton(Modifier.align(Alignment.Center))
-                song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
-                lyrics == null -> NoLyrics(Modifier.align(Alignment.Center), onSearch)
-                else -> key(song.track.id, lyrics.provider) {
-                    LyricsBody(ui, lyrics, sync, options, song.offsetMs, clock, viewH, sheetOpen, follow, picking, texts)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val viewH = constraints.maxHeight.toFloat()
+            val width = maxWidth - margin * 2
+            val style = rememberLyricsStyle(width, options, lyrics?.language)
+            val timed = lyrics == null || sync != LyricsSync.None
+            // Plain lyrics begin at the very top, and there they are to be read: they fade as far as they have gone by.
+            val plain = key(song?.track?.id, lyrics?.provider) { rememberScrollState() }
+            Box(Modifier.fillMaxSize().fadedEnds(style.em) { if (timed) Int.MAX_VALUE else plain.value }) {
+                when {
+                    song == null -> {}
+                    song.load is Load.Loading -> LyricsSkeleton(Modifier.align(Alignment.Center))
+                    song.load is Load.Failed && lyrics == null -> Failed(song.load.message, onRetry = song.retry, modifier = Modifier.align(Alignment.Center))
+                    lyrics == null -> NoLyrics(Modifier.align(Alignment.Center), onSearch)
+                    else -> key(song.track.id, lyrics.provider) {
+                        LyricsBody(song, lyrics, sync, options, style, width, margin, viewH, clock, playing, jumps, sheetOpen, follow, seekTo, picking, texts, onFull, plain)
+                    }
                 }
             }
         }
@@ -285,9 +292,39 @@ internal fun LyricsPane(
     }
 }
 
+/**
+ * Fades what is in it out at its top and bottom, over a band that goes by the size of the text, [em] px.
+ * The one at the top comes in as what is in it goes by: [gone] is how far that is, in px.
+ */
+private fun Modifier.fadedEnds(em: Float, gone: () -> Int): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val h = size.height.coerceAtLeast(1f)
+        val band = edgeZone(em, h)
+        val top by derivedStateOf { if (band <= 0f) 1f else (gone() / band).coerceIn(0f, 1f) }
+        val stops = Array(2 * (FADE_STEPS + 1)) { i ->
+            val y = if (i <= FADE_STEPS) band * i / FADE_STEPS else h - band * (2 * FADE_STEPS + 1 - i) / FADE_STEPS
+            val shows = edgeAlpha(y, h, band).let { if (i <= FADE_STEPS) 1f - (1f - it) * top else it }
+            (y / h).coerceIn(0f, 1f) to Color.Black.copy(alpha = shows)
+        }
+        val fade = Brush.verticalGradient(*stops, startY = 0f, endY = h)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** How many straight pieces the curve of a faded end is drawn in. */
+private const val FADE_STEPS = 8
+
+/** How far the header's buttons are from the screen's edges; the cover's place there goes by it too ([CoverStage]). */
+@Composable
+internal fun lyricsBarSide(): Dp = if (isGlass()) 20.dp else 6.dp
+
 @Composable
 private fun LyricsTopBar(ui: Ui, state: PlayerState, song: SongLyrics?, sync: LyricsSync) {
-    Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Circles of glass can be seen, so they line up with what is under them; plain icons do with less room around them.
+    Row(Modifier.statusBarsPadding().fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = lyricsBarSide()), verticalAlignment = Alignment.CenterVertically) {
         LyricsIcon(Icons.ChevronDown, stringResource(R.string.close_lyrics), 40.dp) { ui.closeLyrics() }
         // Room for the cover, which flies here as a 44 thumbnail.
         Spacer(Modifier.width(58.dp))
@@ -295,24 +332,28 @@ private fun LyricsTopBar(ui: Ui, state: PlayerState, song: SongLyrics?, sync: Ly
             Text(state.title.orEmpty(), color = PText, style = tight(14.5.sp, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(state.artist.orEmpty(), color = PDim, style = tight(12.5.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (song?.lyrics != null) {
-                    Spacer(Modifier.width(6.dp))
-                    SyncBadge(sync)
-                }
+                if (song?.lyrics != null) Box(Modifier.whereArtistFits().padding(start = 6.dp)) { SyncBadge(sync, song.lyrics.provider) }
             }
         }
         val context = LocalContext.current
-        LyricsIcon(LyricsIcons.Expand, stringResource(R.string.lyrics_sideways), 40.dp, enabled = song?.lyrics != null) { openLyricsSideways(context) }
-        // Circles of glass are as large as each other and stand apart, each with its 48 to touch.
+        // Circles of glass are as large as each other and stand apart, from the names too, each with its 48 to touch.
         val glass = isGlass()
+        if (glass) Spacer(Modifier.width(8.dp))
+        LyricsIcon(LyricsIcons.Expand, stringResource(R.string.lyrics_sideways), 40.dp, enabled = song?.lyrics != null) { openLyricsSideways(context) }
         if (glass) Spacer(Modifier.width(8.dp))
         LyricsIcon(Icons.Sliders, stringResource(R.string.lyrics_options), if (glass) 40.dp else 44.dp, enabled = song != null) { ui.show(Sheet.LyricsOptions) }
     }
 }
 
-/** "Word synced", "Line synced" or "Not synced", on a gray tag. */
+/** Leaves the badge out where it would take the room the artist needs beside it. */
+private fun Modifier.whereArtistFits(): Modifier = layout { badge, room ->
+    val p = badge.measure(room.copy(maxWidth = Constraints.Infinity))
+    if (room.maxWidth - p.width < 36.dp.roundToPx()) layout(0, 0) {} else layout(p.width, p.height) { p.place(0, 0) }
+}
+
+/** "Syllable synced", "Word synced", "Line synced" or "Not synced", on a gray tag. */
 @Composable
-fun SyncBadge(sync: LyricsSync, color: Color = PText) {
+fun SyncBadge(sync: LyricsSync, provider: LyricsProvider, color: Color = PText) {
     Row(
         Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x3D7F7F7F)).padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -321,12 +362,12 @@ fun SyncBadge(sync: LyricsSync, color: Color = PText) {
             Icon(Icons.Check, contentDescription = null, tint = color, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(3.dp))
         }
-        Text(stringResource(sync.label()), color = color, style = tight(10.5.sp, FontWeight.Bold))
+        Text(stringResource(sync.label(provider)), color = color, style = tight(10.5.sp, FontWeight.Bold), maxLines = 1, softWrap = false)
     }
 }
 
-internal fun LyricsSync.label(): Int = when (this) {
-    LyricsSync.Word -> R.string.sync_word
+internal fun LyricsSync.label(provider: LyricsProvider): Int = when (this) {
+    LyricsSync.Word -> if (provider.syllable) R.string.sync_syllable else R.string.sync_word
     LyricsSync.Line -> R.string.sync_line
     LyricsSync.None -> R.string.sync_none
 }
@@ -352,14 +393,19 @@ internal fun LyricsIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     }
 }
 
-/** A button with words over the player's background: a light wash, or a piece of glass in the look that has it. */
+/** A button with words over the player's background: a light wash, a piece of glass in the look that has it, or Material's tonal button, where the words are in `chipSelFg`. */
 @Composable
 internal fun Modifier.playerPill(onClick: () -> Unit): Modifier {
-    val glass = isGlass()
+    val style = LocalSpec.current.style
     val press = remember { MutableInteractionSource() }
     val shape = Ytm.corners.button(24)
-    return then(if (glass) Modifier.playerGlass(shape, press) else Modifier.clip(shape).background(PText.copy(alpha = 0.14f)))
-        .clickable(press, indication = if (glass) null else LocalIndication.current, role = Role.Button, onClick = onClick)
+    val drawn = when (style) {
+        LookStyle.Aeri -> Modifier.clip(shape).background(PText.copy(alpha = 0.14f))
+        LookStyle.Material -> Modifier.materialTonal(shape, press)
+        LookStyle.Glass -> Modifier.playerGlass(shape, press)
+    }
+    // The other two show the press by themselves.
+    return then(drawn).clickable(press, indication = if (style == LookStyle.Aeri) LocalIndication.current else null, role = Role.Button, onClick = onClick)
 }
 
 /** The shape of a few lines while the lyrics load. */
@@ -382,147 +428,75 @@ private fun NoLyrics(modifier: Modifier, onSearch: (() -> Unit)?) {
         Text(stringResource(R.string.no_lyrics_note), color = PDim, fontSize = 14.sp, textAlign = TextAlign.Center)
         if (onSearch == null) return@Column
         Spacer(Modifier.height(16.dp))
+        val ink = if (LocalSpec.current.style == LookStyle.Material) Ytm.chipSelFg else PText
         Row(
             Modifier.heightIn(min = 48.dp).playerPill(onSearch).padding(start = 16.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Search, contentDescription = null, tint = PText, modifier = Modifier.size(18.dp))
+            Icon(Icons.Search, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.lyrics_search), color = PText, style = tight(14.5.sp, FontWeight.Bold))
+            Text(stringResource(R.string.lyrics_search), color = ink, style = tight(14.5.sp, lookWeight(FontWeight.Bold)))
         }
     }
 }
 
+/** The song's lines: following the song when they have times, else to scroll through by hand. */
 @Composable
 private fun LyricsBody(
-    ui: Ui,
+    song: SongLyrics,
     lyrics: Lyrics,
     sync: LyricsSync,
     options: LyricsOptions,
-    offset: Int,
-    clock: () -> Long,
+    style: LyricsStyle,
+    width: Dp,
+    margin: Dp,
     viewH: Float,
+    clock: () -> Long,
+    playing: Boolean,
+    jumps: Int,
     sheetOpen: Boolean,
     follow: Follow,
+    seekTo: (Long) -> Unit,
     picking: Picking?,
     texts: List<String>,
+    onFull: () -> Unit,
+    plain: ScrollState,
 ) {
-    val picks = picking?.on == true
-    val lines = lyrics.lines
-    val density = LocalDensity.current
-    val motion = LocalMotion.current
-    val scope = rememberCoroutineScope()
-    val scroll = remember { Animatable(0f) }
-    val tops = remember(lines) { FloatArray(lines.size) }
-    var contentH by remember { mutableFloatStateOf(0f) }
-    var manual by follow::manual
-    var resume by follow::resume
+    val offset = song.offsetMs
+    val ink = rememberLyricsInk()
+    val seek by rememberUpdatedState(seekTo)
+    val full by rememberUpdatedState(onFull)
+    // Kept, so that nothing is composed again for them.
+    val pick: ((Int) -> Unit)? = remember(picking, texts) { picking?.let { into -> { i: Int -> into.toggle(i, texts) { full() } } } }
     val timed = sync != LyricsSync.None
-    val pos = { LyricsTiming.position(clock(), offset) }
-    val current by remember(lines, timed, offset) { derivedStateOf { if (timed) LyricsTiming.lineAt(lines, pos()) else -1 } }
-    val anchor = if (sheetOpen) 0.2f else 0.37f
-
-    // Shown only once they are on the line being sung: not the way there from the top, nor from where they were when the app was last in view.
-    var placed by remember { mutableStateOf(false) }
-    LifecycleStartEffect(Unit) { onStopOrDispose { placed = false } }
-    // How tall it all was when the lines were last put in place.
-    var placedH by remember { mutableFloatStateOf(0f) }
-
-    // Follow the sung line, unless the person is reading elsewhere.
-    LaunchedEffect(current, manual, anchor, contentH, picks, placed) {
-        if (contentH == 0f) return@LaunchedEffect
-        val follows = timed && !manual && !picks
-        // Lines above it that grew, as with a translation that has come: it stays where it is.
-        val grew = contentH != placedH
-        placedH = contentH
-        if (!placed) {
-            // Asked for anew: the clock may still tell a time from before the lyrics came, or before the app was left.
-            val line = LyricsTiming.lineAt(lines, LyricsTiming.position(ui.player.positionMs(), offset))
-            if (follows) scroll.snapTo(LyricsTiming.scrollTo(line, tops, viewH, TOP_PAD, anchor, contentH))
-            placed = true
-            return@LaunchedEffect
-        }
-        if (!follows || current < 0) return@LaunchedEffect
-        val target = LyricsTiming.scrollTo(current, tops, viewH, TOP_PAD, anchor, contentH)
-        if (grew) scroll.snapTo(target) else {
-            scroll.animateTo(target, if (options.motion == LyricsMotion.Spring) motion.spring(70f, 0.78f, 0.5f) else motion.moveTween(800, ScrollEase))
-        }
-    }
-
-    fun pause() {
-        manual = true
-        resume?.cancel()
-    }
-
-    fun resumeLater() {
-        resume?.cancel()
-        resume = scope.launch {
-            delay(RESUME_MS)
-            manual = false
-        }
-    }
-
-    fun pick(i: Int) {
-        val into = picking ?: return
-        when (val p = LyricsShare.toggle(into.lines, i, texts)) {
-            is LyricsShare.Pick.Picked -> into.lines = p.lines
-            LyricsShare.Pick.Full -> ui.toast(ui.string(R.string.lyrics_pick_full, LyricsShare.MOST_LINES))
-            LyricsShare.Pick.Empty -> {}
-        }
-    }
-
-    val drag = rememberDraggableState { d -> scope.launch { scroll.snapTo((scroll.value - d).coerceIn(-viewH * 0.5f, (contentH - viewH * 0.3f).coerceAtLeast(0f))) } }
-    Box(
-        Modifier.fillMaxSize().clipToBounds()
-            .draggable(
-                drag, Orientation.Vertical,
-                onDragStarted = {
-                    pause()
-                    scroll.stop()
-                },
-                onDragStopped = { v ->
-                    scope.launch {
-                        scroll.updateBounds(-viewH * 0.5f, (contentH - viewH * 0.3f).coerceAtLeast(0f))
-                        scroll.animateDecay(-v, exponentialDecay())
-                        scroll.updateBounds(null, null)
-                    }
-                    if (timed) resumeLater()
-                },
-            ),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-                .graphicsLayer {
-                    translationY = -scroll.value
-                    alpha = if (placed) 1f else 0f
-                }
-                .onSizeChanged { contentH = it.height.toFloat() }
-                .padding(horizontal = 24.dp)
-                .padding(top = with(density) { (viewH * TOP_PAD).toDp() }, bottom = with(density) { (viewH * 0.6f).toDp() }),
-            horizontalAlignment = options.align.horizontal(),
-        ) {
-            lines.forEachIndexed { i, line ->
-                Box(Modifier.onPlaced { tops[i] = it.positionInParentY() }) {
-                    LyricLineView(
-                        line, i == current, sync, options, pos,
-                        rest = LyricsLook.rest(i, current, options.dimFar, manual || picks),
-                        picked = picking?.takeIf { it.on }?.let { i in it.lines },
-                        onClick = when {
-                            line.instrumental -> null
-                            picks -> ({ pick(i) })
-                            timed -> ({
-                                manual = false
-                                resume?.cancel()
-                                ui.player.seekTo(LyricsTiming.seekFor(line.startMs, offset))
-                            })
-                            else -> null
-                        },
-                        onLongClick = if (line.instrumental || picking == null) null else ({ pick(i) }),
-                    )
+    val tap = remember(picking, pick, lyrics, offset, follow, timed) {
+        { i: Int ->
+            if (picking?.on == true) {
+                pick?.invoke(i)
+            } else if (timed) {
+                lyrics.lines.getOrNull(i)?.let {
+                    follow.back()
+                    seek(LyricsTiming.seekFor(it.startMs, offset))
                 }
             }
-            Attribution(lyrics)
+            Unit
         }
+    }
+    val picked = picking?.takeIf { it.on }?.lines
+    val laid = rememberLaid(song, sync, style)
+    if (laid != null) {
+        LyricsColumn(
+            laid, ink, viewH, if (sheetOpen) LyricShare.ANCHOR_SHEET else LyricShare.ANCHOR, margin,
+            position = clock, offsetMs = offset, playing = playing, jumps = jumps, follow = follow,
+            dimFar = options.dimFar, picked = picked, onLine = tap, onHold = pick,
+        )
+    } else {
+        val translation = remember(options.translation, options.target) { { line: LyricLine -> if (options.translation) translationOf(line, options.target) else null } }
+        PlainLyrics(
+            lyrics, LyricSize.plain(width.value, options.scale, LocalDensity.current.fontScale), FontWeight(LyricsLook.WEIGHTS[options.weight]), LyricsFont, ink, margin,
+            romanization = options.romanization, translation = translation, picked = picked, onLine = tap, onHold = pick,
+            align = style.align, spacing = style.spacing, scroll = plain,
+        )
     }
 }
 
@@ -568,11 +542,9 @@ internal fun Modifier.tapsBringBack(gone: () -> Boolean, onTouch: () -> Unit): M
 /** Whether the lyrics follow the sung line, or wait while the person reads elsewhere. */
 class Follow {
     var manual by mutableStateOf(false)
-    var resume: Job? = null
 
     fun back() {
         manual = false
-        resume?.cancel()
     }
 }
 
@@ -601,32 +573,6 @@ private fun BackToLinePill(follow: Follow, modifier: Modifier) {
         Icon(Icons.ChevronDown, contentDescription = null, tint = base, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.back_to_current_line), color = base, style = tight(13.5.sp, FontWeight.Bold))
-    }
-}
-
-/** The room above the first line, as a share of the view's height. */
-private const val TOP_PAD = 0.17f
-
-private fun androidx.compose.ui.layout.LayoutCoordinates.positionInParentY(): Float =
-    parentLayoutCoordinates?.localPositionOf(this, Offset.Zero)?.y ?: 0f
-
-/** Who the lyrics are from and who wrote the song. */
-@Composable
-private fun Attribution(lyrics: Lyrics) {
-    val credit = lyrics.credit
-    val from = when (lyrics.provider) {
-        LyricsProvider.UnisonRich, LyricsProvider.UnisonWord, LyricsProvider.UnisonSynced, LyricsProvider.UnisonPlain ->
-            credit?.submitterName?.let { stringResource(R.string.lyrics_from_unison_by, it) } ?: stringResource(R.string.lyrics_from_unison)
-        LyricsProvider.YoutubePlain -> lyrics.source ?: stringResource(R.string.lyrics_from, stringResource(R.string.source_youtube))
-        LyricsProvider.OriginalRetimed -> stringResource(R.string.lyrics_from_original, stringResource(R.string.source_lrclib))
-        LyricsProvider.LocalSynced, LyricsProvider.LocalPlain -> stringResource(R.string.lyrics_from_file)
-        else -> stringResource(R.string.lyrics_from, stringResource(lyrics.provider.family()))
-    }
-    Column(Modifier.padding(top = 12.dp).widthIn(max = 520.dp)) {
-        Text(from, color = PDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        if (lyrics.songwriters.isNotEmpty()) {
-            Text(stringResource(R.string.songwriters, lyrics.songwriters.joinToString(", ")), color = PDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        }
     }
 }
 

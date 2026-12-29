@@ -18,7 +18,7 @@ internal val playbackSection = SettingsSection(
     icon = Icons.CirclePlay,
     title = R.string.set_playback,
     detail = { stringResource(R.string.set_playback_detail) },
-    words = "sound skip silence fade pause autoplay queue pick up other devices resume open shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth",
+    words = "sound skip silence fade pause autoplay queue pick up other devices resume open stop music closed swipe away recent apps shuffle unplayed album smart notification lock screen buttons like repeat radio close played songs cache space data clear non-music parts sponsorblock talking intro headphones bluetooth car unplugged plugged in between songs gapless pause crossfade when skipping fade length style linear smooth",
 ) { PlaybackPage(it) }
 
 @Composable
@@ -30,6 +30,7 @@ private fun PlaybackPage(model: AppModel) {
     val fade by prefs.fadeWhenPausing.collectAsState()
     val pickUp by prefs.pickUpQueue.collectAsState()
     val resume by prefs.resumeOnOpen.collectAsState()
+    val stopOnClose by prefs.stopWhenClosed.collectAsState()
     val skipOnDislike by prefs.skipOnDislike.collectAsState()
     val unplayed by prefs.shuffleUnplayedAlbums.collectAsState()
     val smart by prefs.smartShuffle.collectAsState()
@@ -48,6 +49,8 @@ private fun PlaybackPage(model: AppModel) {
             Toggle(stringResource(R.string.pick_up_queue), stringResource(R.string.pick_up_queue_detail), pickUp) { prefs.setPickUpQueue(it) }
             Divider()
             Toggle(stringResource(R.string.resume_on_open), stringResource(R.string.resume_on_open_detail), resume) { prefs.setResumeOnOpen(it) }
+            Divider()
+            Toggle(stringResource(R.string.stop_when_closed), stringResource(R.string.stop_when_closed_detail), stopOnClose) { prefs.setStopWhenClosed(it) }
             Divider()
             Toggle(stringResource(R.string.skip_on_dislike), stringResource(R.string.skip_on_dislike_detail), skipOnDislike) { prefs.setSkipOnDislike(it) }
             Divider()
