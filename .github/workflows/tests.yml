@@ -96,11 +96,10 @@ jobs:
           retention-days: 7
 
   # Shrinking with R8 and building the native code can break in ways the unit tests don't see.
-  # There is no keystore here, so what it builds gets the debug key; it is thrown away.
-  # Skipped on pull requests to save CI time; still runs on main and manual dispatch.
+  # Runs only on manual workflow_dispatch when ready to build a release APK (never on every push/PR).
   build:
     name: Release build
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

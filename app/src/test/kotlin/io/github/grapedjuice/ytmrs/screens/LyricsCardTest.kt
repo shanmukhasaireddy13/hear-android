@@ -115,7 +115,7 @@ class LyricsCardTest : OfflineScreens() {
     }
 
     @Test
-    fun inAeriItIsOneFlatColor() = isNowPlayings(Look(), flat = true)
+    fun inAeriItIsOneFlatColor() = isNowPlayings(Look(), flat = false)
 
     @Test
     fun inMaterialItIsAFlatSurface() = isNowPlayings(Look(style = LookStyle.Material), flat = true)

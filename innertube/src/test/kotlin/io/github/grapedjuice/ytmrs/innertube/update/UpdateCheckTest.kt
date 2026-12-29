@@ -198,7 +198,7 @@ class UpdateCheckTest {
 
     private fun check(code: Int, body: String, vararg headers: String) = runBlocking {
         val http = fakeHttp { r ->
-            assertEquals("https://api.github.com/repos/grapedjuice/aeri-mobile/releases?per_page=30", r.url.toString())
+            assertEquals("https://api.github.com/repos/shanmukhasaireddy13/hear-android/releases?per_page=30", r.url.toString())
             assertNull(r.header("Authorization"))
             reply(r, code, body.toByteArray(), *headers)
         }

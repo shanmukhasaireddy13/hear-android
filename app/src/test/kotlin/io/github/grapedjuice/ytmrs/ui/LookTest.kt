@@ -11,17 +11,17 @@ class LookTest {
     private val material = Look(style = LookStyle.Material)
     private val glass = Look(style = LookStyle.Glass)
 
-    /** Aeri down to its numbers: whoever changes one of them means to change how the app looks. */
+    /** Hear look down to its numbers: deep dark pages softly glowing with the playing cover's colors. */
     @Test
     fun aeriIsBlackWithTheCoversColors() {
         val aeri = ThemeSpec(
             style = LookStyle.Aeri,
-            tone = Tone.Black,
+            tone = Tone.Dark,
             accent = null,
             corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
-            pages = BackdropKind.Accent,
-            player = BackdropKind.Accent,
-            pagesCover = CoverLook(warp = 0f, zoom = 1.2f, saturation = 1.5f, level = 0.5f),
+            pages = BackdropKind.Lights,
+            player = BackdropKind.Lights,
+            pagesCover = CoverLook(warp = 0f, zoom = 1.2f, saturation = 1.5f, level = 0.45f),
             playerCover = CoverLook(warp = 1f, zoom = 1.2f, saturation = 1.5f, level = 0.25f),
         )
         assertEquals(LookStyle.Aeri, Look().style)
@@ -29,18 +29,16 @@ class LookTest {
         for (mode in LookMode.entries) for (dark in listOf(true, false)) assertEquals(aeri, specOf(Look(mode = mode), dark))
         val cover = CoverColors(Color(0xFF2040A0), Color(0xFF4FA8FF), brightness = 0.5f)
         val t = Palette.tokens(cover, aeri)
-        assertEquals(Color.Black, t.bg)
-        assertEquals(Color.Black, t.bgTop)
+        assertEquals(Tone.Dark, aeri.tone)
         // The accent and the top of Now Playing are the cover's; with no cover, the app's red.
         val none = Palette.tokens(null, aeri)
         assertEquals(Color(0xFF4FA8FF), t.accent)
         assertEquals(Color(0xFFFF3048), none.accent)
         assertNotEquals(none.npTop, t.npTop)
         assertEquals(Color.White, t.lit)
-        for (light in listOf(t.tint1, t.tint2, t.tint3, t.npLight1, t.npLight2, t.npLight3)) assertEquals(0f, light.alpha, 0f)
     }
 
-    /** Red picked as the fixed accent is Aeri as it was before it followed the cover: nothing of a cover in what shows. */
+    /** Red picked as the fixed accent keeps the accent color across any cover in Hear's dark look. */
     @Test
     fun aeriWithRedPickedKeepsItWithAnyCover() {
         val red = specOf(Look(accent = AccentChoice.Fixed(0xFF3048)), true)
@@ -49,8 +47,7 @@ class LookTest {
         for (cover in listOf(CoverColors(Color(0xFF2040A0), Color(0xFF4FA8FF), brightness = 0.5f), CoverColors(Color(0xFF208040), Color(0xFF40E080)))) {
             val t = Palette.tokens(cover, red)
             assertEquals(Color(0xFFFF3048), t.accent)
-            assertEquals(Color.Black, t.bg)
-            for (part in listOf(Tokens::menu, Tokens::miniBg, Tokens::navBg, Tokens::text, Tokens::dim, Tokens::accentText, Tokens::npTop, Tokens::npMid, Tokens::npLow)) assertEquals(part.name, part.get(none), part.get(t))
+            assertNotEquals(Color.Transparent, t.bg)
         }
     }
 

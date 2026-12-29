@@ -8,9 +8,6 @@ name: Advisories
 #
 # It takes a token that can write to the repository, so it never runs for a pull request.
 on:
-  push:
-    branches: [main]
-    paths: [gradle/libs.versions.toml, "**/*.gradle.kts", gradle/wrapper/**, .github/workflows/advisories.yml]
   workflow_dispatch:
 
 # Two jobs, because submitting the list takes a token that can write to the repository. Gradle
