@@ -192,8 +192,8 @@ class HomeLoadingTest {
         val d = screen.density.density
         for ((i, h) in heights.withIndex()) {
             assertEquals("height of $i in $gray", h * d, gray[i].height.toFloat(), 1.5f)
-            // A cover's shadow shows under it where the page is not black.
-            assertTrue("height of $i in $real", real[i].height / d in h - 0.6f..h + 20f)
+            // A cover's shadow (and Hear's soft top color wash) shows under it where the page is not black.
+            assertTrue("height of $i in $real", real[i].height / d in h - 0.6f..h + 26f)
             assertEquals("top of $i, $gray and $real", gray[i].top.toFloat(), real[i].top.toFloat(), 1f)
         }
     }
