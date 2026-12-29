@@ -53,29 +53,25 @@ class OnboardingTest {
             }
         }
 
-        // Page 1: Get started
+        // Welcome screen: bottom-weighted copy, no Skip clutter.
+        screen.onNodeWithText("Just press play.").assertIsDisplayed()
+        screen.onNodeWithText("Skip").assertDoesNotExist()
         screen.onNodeWithText("Get started").assertIsDisplayed().performClick()
 
-        // Page 2: Showcase
-        screen.onNodeWithText("Hear it for yourself.").assertIsDisplayed()
-        screen.onNodeWithText("Zero ads, ever").assertIsDisplayed()
-        screen.onNodeWithText("Anywhere, anytime").assertIsDisplayed()
-
-        // Play a fixed showcase song
+        // Showcase screen: live playback and setup CTAs.
+        screen.onNodeWithText("Hear it live.").assertIsDisplayed()
         screen.onNodeWithText("Blinding Lights").performScrollTo().performClick()
         assertEquals(listOf("vid_blinding"), played)
 
-        // Import from Spotify button
         screen.onNodeWithText("Import from Spotify").performClick()
         assertTrue(imported)
 
-        // Start listening button
         screen.onNodeWithText("Start listening").performClick()
         assertTrue(finished)
     }
 
     @Test
-    fun skipCompletesOnboardingFromFirstPage() {
+    fun skipCompletesOnboardingFromShowcaseScreen() {
         var skipped = false
         screen.setContent {
             CompositionLocalProvider(LocalMotion provides Motion(dm = 0f, fm = 0f, reduce = true)) {
@@ -90,6 +86,7 @@ class OnboardingTest {
                 )
             }
         }
+        screen.onNodeWithText("Get started").performClick()
         screen.onNodeWithText("Skip").assertIsDisplayed().performClick()
         assertTrue(skipped)
     }

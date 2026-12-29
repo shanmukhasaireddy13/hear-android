@@ -31,6 +31,7 @@ import io.github.grapedjuice.ytmrs.ui.AppScreen
 import io.github.grapedjuice.ytmrs.ui.Shortcut
 import io.github.grapedjuice.ytmrs.ui.VolumeKeys
 import io.github.grapedjuice.ytmrs.ui.recognize.RECOGNIZE_ACTION
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -61,7 +62,8 @@ class MainActivity : ComponentActivity() {
         val model = AppModel.get(this)
         // After the system ended the process in the background: the same tab, pages and search.
         model.restore(savedInstanceState)
-        askForNotifications()
+        model.onboarding.load()
+        watchFirstPlaybackForNotifications(model)
         // Opened from a jam link or a YouTube Music or YouTube link: acted on once, not again when the
         // activity is only made again (rotation, the process ended in the background) or the app is
         // reopened from Recents, which hands over the intent the task was first started with.
@@ -194,6 +196,24 @@ class MainActivity : ComponentActivity() {
         AppModel.get(this).inFront.value = false
         player.release()
         super.onStop()
+    }
+
+    // Wait until a song actually starts playing before asking for notification permission (Android 13+).
+    private fun watchFirstPlaybackForNotifications(model: AppModel) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (model.onboarding.awaitNotificationsAsked()) return@repeatOnLifecycle
+                player.state.first { it.playWhenReady && it.mediaId != null }
+                if (!model.onboarding.awaitNotificationsAsked()) {
+                    model.onboarding.markNotificationsAsked()
+                    askForNotifications()
+                }
+            }
+        }
     }
 
     // The media notification needs this on Android 13 and later.

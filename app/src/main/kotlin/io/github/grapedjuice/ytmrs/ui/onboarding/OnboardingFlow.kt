@@ -1,37 +1,40 @@
 package io.github.grapedjuice.ytmrs.ui.onboarding
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,17 +53,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -79,36 +89,40 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
-/** A fixed curated track featured on the Showcase page so new listeners can try Hear immediately. */
+/** A fixed curated track featured on the Showcase screen so new listeners can try Hear immediately. */
 internal data class ShowcaseSong(
     val id: String,
     val title: String,
     val artist: String,
-    val accent: Color,
 ) {
     val query: String get() = "$title $artist"
 }
 
-/** Curated showcase songs played via YouTube Music (ad-free) when tapped on the Showcase page. */
+/** Curated showcase songs played ad-free via YouTube Music when tapped. */
 internal val SHOWCASE_SONGS = listOf(
-    ShowcaseSong("blinding_lights", "Blinding Lights", "The Weeknd", Color(0xFFFF3048)),
-    ShowcaseSong("midnight_city", "Midnight City", "M83", Color(0xFF7B61FF)),
-    ShowcaseSong("levitating", "Levitating", "Dua Lipa", Color(0xFFFF5CA8)),
-    ShowcaseSong("starboy", "Starboy", "The Weeknd", Color(0xFF2EA8FF)),
+    ShowcaseSong("blinding_lights", "Blinding Lights", "The Weeknd"),
+    ShowcaseSong("midnight_city", "Midnight City", "M83"),
+    ShowcaseSong("levitating", "Levitating", "Dua Lipa"),
+    ShowcaseSong("starboy", "Starboy", "The Weeknd"),
 )
 
-private val BaseObsidian = Color(0xFF0C0A0E)
-private val HearRed = Color(0xFFFF2D37)
-private val CardSurface = Color.White.copy(alpha = 0.06f)
-private val CardBorder = Color.White.copy(alpha = 0.11f)
-private val MutedText = Color(0xFFB5B0BD)
+private val CanvasBlack = Color(0xFF0A0A0C)
+private val CardFill = Color(0xFF141418)
+private val CardHairline = Color.White.copy(alpha = 0.08f)
+private val DividerLine = Color.White.copy(alpha = 0.08f)
+private val FocalRed = Color(0xFFD6303E)
+private val SubheadText = Color.White.copy(alpha = 0.65f)
+private val MetaText = Color.White.copy(alpha = 0.46f)
+private val ButtonRadius = RoundedCornerShape(14.dp)
 
 /**
- * Two-page onboarding experience:
- * 1. Get started — Hear branding, ad-free positioning, and CTA.
- * 2. Showcase — explains ad-free anywhere/anytime listening, lets the user play fixed songs live,
- *    and offers an Import from Spotify button plus Start listening.
+ * Two-step editorial onboarding:
+ * 1. Welcome — bottom-weighted, left-aligned layout with a cropped Now Playing preview melting
+ *    into deep charcoal with subtle film grain and a single decisive CTA.
+ * 2. Setup / Try Hear — real interactive sample playback (triggers notification permission on first
+ *    play) plus Import from Spotify and Start listening.
  */
 @Composable
 internal fun OnboardingFlow(
@@ -120,15 +134,16 @@ internal fun OnboardingFlow(
     onDone: () -> Unit,
     onError: (String) -> Unit,
 ) {
-    val pager = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    var step by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val resolved = remember { mutableStateMapOf<String, Track>() }
     var loadingId by remember { mutableStateOf<String?>(null) }
     val offlineMsg = stringResource(R.string.onboarding_track_offline)
+    val grainBrush = remember { filmGrainBrush() }
 
-    // Warm up the showcase tracks once the user reaches the Showcase page.
-    LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage != 1) return@LaunchedEffect
+    // Warm up the showcase tracks once the user moves into the live sample step.
+    LaunchedEffect(step) {
+        if (step != 1) return@LaunchedEffect
         val missing = SHOWCASE_SONGS.filter { it.id !in resolved }
         if (missing.isEmpty()) return@LaunchedEffect
         coroutineScope {
@@ -173,428 +188,485 @@ internal fun OnboardingFlow(
         }
     }
 
-    BackHandler(enabled = pager.currentPage > 0) {
-        scope.launch { pager.animateScrollToPage(0) }
-    }
+    BackHandler(enabled = step > 0) { step = 0 }
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(BaseObsidian)
-            .blockPointers(),
-    ) {
-        AmbientBackdrop(page = pager.currentPage)
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        ) {
-            TopBar(
-                page = pager.currentPage,
-                onSkip = onDone,
-            )
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) { page ->
-                if (page == 0) {
-                    GetStartedPage(
-                        onNext = { scope.launch { pager.animateScrollToPage(1) } },
-                    )
-                } else {
-                    ShowcasePage(
-                        playerState = playerState,
-                        resolved = resolved,
-                        loadingId = loadingId,
-                        onSongClick = onSongClick,
-                        onImportSpotify = onImportSpotify,
-                        onStartListening = onDone,
+            .background(CanvasBlack)
+            .drawBehind {
+                // Single subtle focal glow strictly behind the hero preview on the welcome screen.
+                if (step == 0) {
+                    val center = Offset(size.width * 0.56f, size.height * 0.28f)
+                    val radius = size.width * 0.78f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(FocalRed.copy(alpha = 0.14f), Color.Transparent),
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
                     )
                 }
+                // Subtle ~2.5% monochromatic film grain to eliminate dark gradient banding.
+                drawRect(brush = grainBrush)
+            }
+            .blockPointers(),
+    ) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (fadeIn(tween(260)) + slideInHorizontally(tween(280)) { if (forward) it / 8 else -it / 8 })
+                    .togetherWith(fadeOut(tween(200)) + slideOutHorizontally(tween(240)) { if (forward) -it / 8 else it / 8 })
+            },
+            label = "onboardingStep",
+            modifier = Modifier.fillMaxSize(),
+        ) { current ->
+            if (current == 0) {
+                WelcomeScreen(onGetStarted = { step = 1 })
+            } else {
+                ShowcaseScreen(
+                    playerState = playerState,
+                    resolved = resolved,
+                    loadingId = loadingId,
+                    onBack = { step = 0 },
+                    onSkip = onDone,
+                    onSongClick = onSongClick,
+                    onImportSpotify = onImportSpotify,
+                    onStartListening = onDone,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AmbientBackdrop(page: Int) {
-    val still = LocalMotion.current.still
-    val drift = if (still) {
-        0f
-    } else {
-        rememberInfiniteTransition(label = "onboardingGlow").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(7000, easing = EaseInOut), RepeatMode.Reverse),
-            label = "drift",
-        ).value
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val primary = if (page == 0) HearRed else HearRed
-                val secondary = if (page == 0) Color(0xFF4C2BFF) else Color(0xFF1DB954)
-                val topCenter = Offset(size.width * (0.3f + 0.35f * drift), size.height * (0.18f + 0.06f * drift))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(primary.copy(alpha = 0.28f), Color.Transparent),
-                        center = topCenter,
-                        radius = size.width * 0.9f,
+private fun WelcomeScreen(onGetStarted: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        // Hero region owns the upper ~60% of the screen and melts cleanly into #0A0A0C.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.64f)
+                .align(Alignment.TopCenter),
+        ) {
+            PlayerHeroMockup(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(top = 48.dp),
+            )
+            // Seamless vertical fade into the base charcoal surface.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to CanvasBlack.copy(alpha = 0.25f),
+                            0.22f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            0.84f to CanvasBlack.copy(alpha = 0.88f),
+                            1.0f to CanvasBlack,
+                        ),
                     ),
-                    radius = size.width * 0.9f,
-                    center = topCenter,
-                )
-                val bottomCenter = Offset(size.width * (0.85f - 0.3f * drift), size.height * 0.84f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(secondary.copy(alpha = if (page == 0) 0.14f else 0.18f), Color.Transparent),
-                        center = bottomCenter,
-                        radius = size.width * 0.85f,
-                    ),
-                    radius = size.width * 0.85f,
-                    center = bottomCenter,
-                )
-            },
-    )
-}
+            )
+        }
 
-@Composable
-private fun TopBar(page: Int, onSkip: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+        // Plain wordmark in the top-left: no box, no glyph, no carousel dots, no Skip clutter.
         Text(
             text = stringResource(R.string.onboarding_brand),
-            color = Color.White.copy(alpha = 0.86f),
+            color = Color.White.copy(alpha = 0.82f),
             fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.18.em,
-            modifier = Modifier.weight(1f),
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(2) { i ->
-                val active = i == page
-                val width by animateDpAsState(if (active) 22.dp else 7.dp, tween(220), label = "dotW")
-                Box(
-                    Modifier
-                        .height(7.dp)
-                        .width(width)
-                        .clip(CircleShape)
-                        .background(if (active) HearRed else Color.White.copy(alpha = 0.26f)),
-                )
-            }
-        }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            Box(
-                Modifier
-                    .minTouchTarget()
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onSkip)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_skip),
-                    color = MutedText,
-                    style = tight(14.sp, FontWeight.SemiBold),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GetStartedPage(onNext: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.weight(1f))
-
-        // Hear mark emblem with subtle halo
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(152.dp)
-                    .clip(RoundedCornerShape(42.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(HearRed.copy(alpha = 0.34f), Color.Transparent),
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .size(116.dp)
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF1D1821), Color(0xFF100D13)),
-                        ),
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(30.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_hear_mark_mono),
-                    contentDescription = stringResource(R.string.app_name),
-                    tint = Color.White,
-                    modifier = Modifier.size(66.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(34.dp))
-
-        Text(
-            text = stringResource(R.string.onboarding_welcome_title),
-            color = Color.White,
-            fontSize = 36.sp,
-            lineHeight = 1.08.em,
-            letterSpacing = (-0.04).em,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(start = 24.dp, top = 18.dp)
+                .align(Alignment.TopStart),
         )
 
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = stringResource(R.string.onboarding_welcome_body),
-            color = MutedText,
-            style = lines(16.sp, FontWeight.Normal),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FeaturePill(stringResource(R.string.onboarding_pill_adfree))
-            FeaturePill(stringResource(R.string.onboarding_pill_background))
-            FeaturePill(stringResource(R.string.onboarding_pill_offline))
-        }
-
-        Spacer(Modifier.weight(1.3f))
-
-        PrimaryButton(
-            label = stringResource(R.string.onboarding_get_started),
-            icon = null,
-            trailingIcon = Icons.ChevronRight,
-            background = HearRed,
-            contentColor = Color.White,
-            onClick = onNext,
-        )
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun ShowcasePage(
-    playerState: PlayerState,
-    resolved: Map<String, Track>,
-    loadingId: String?,
-    onSongClick: (ShowcaseSong) -> Unit,
-    onImportSpotify: () -> Unit,
-    onStartListening: () -> Unit,
-) {
-    val activeShowcase = SHOWCASE_SONGS.firstOrNull { song ->
-        val t = resolved[song.id]
-        t != null && t.id == playerState.mediaId
-    }
-    Column(Modifier.fillMaxSize()) {
+        // Bottom-weighted, left-aligned editorial stack.
         Column(
             Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
-            Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.onboarding_showcase_title),
+                text = stringResource(R.string.onboarding_welcome_title),
                 color = Color.White,
-                fontSize = 30.sp,
-                lineHeight = 1.1.em,
-                letterSpacing = (-0.035).em,
+                fontSize = 35.sp,
+                lineHeight = 1.06.em,
+                letterSpacing = (-0.03).em,
                 fontWeight = FontWeight.ExtraBold,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
-                text = stringResource(R.string.onboarding_showcase_body),
-                color = MutedText,
-                style = lines(14.5.sp, FontWeight.Normal),
+                text = stringResource(R.string.onboarding_welcome_body),
+                color = SubheadText,
+                style = lines(15.sp, FontWeight.Normal),
+                modifier = Modifier.padding(end = 16.dp),
             )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.onboarding_welcome_meta),
+                color = MetaText,
+                style = tight(12.5.sp, FontWeight.Medium),
+            )
+            Spacer(Modifier.height(26.dp))
+            ActionButton(
+                label = stringResource(R.string.onboarding_get_started),
+                background = Color.White,
+                contentColor = CanvasBlack,
+                onClick = onGetStarted,
+            )
+        }
+    }
+}
 
-            Spacer(Modifier.height(18.dp))
+/** Cropped product mockup of Hear's Now Playing card sitting directly on the welcome canvas. */
+@Composable
+private fun PlayerHeroMockup(modifier: Modifier = Modifier) {
+    val still = LocalMotion.current.still
+    val progress = if (still) {
+        0.38f
+    } else {
+        rememberInfiniteTransition(label = "mockupProgress").animateFloat(
+            initialValue = 0.28f,
+            targetValue = 0.56f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "prog",
+        ).value
+    }
 
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(CardSurface)
-                    .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        // Quiet secondary card peeking behind to suggest a real queue/library.
+        Box(
+            Modifier
+                .width(268.dp)
+                .height(340.dp)
+                .offset(x = (-34).dp, y = 26.dp)
+                .rotate(-8f)
+                .alpha(0.38f)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF101014))
+                .border(1.dp, CardHairline, RoundedCornerShape(26.dp)),
+        )
+
+        // Primary foreground Now Playing card.
+        Column(
+            Modifier
+                .width(292.dp)
+                .offset(x = 18.dp, y = 4.dp)
+                .rotate(-3f)
+                .clip(RoundedCornerShape(26.dp))
+                .background(CardFill)
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ValueRow(
-                    icon = Icons.Ban,
-                    tint = HearRed,
-                    title = stringResource(R.string.onboarding_feat_ads_title),
-                    body = stringResource(R.string.onboarding_feat_ads_body),
+                Icon(
+                    Icons.ChevronDown,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.size(18.dp),
                 )
-                ValueRow(
-                    icon = Icons.Headphones,
-                    tint = Color(0xFF4FA8FF),
-                    title = stringResource(R.string.onboarding_feat_anywhere_title),
-                    body = stringResource(R.string.onboarding_feat_anywhere_body),
+                Text(
+                    text = stringResource(R.string.onboarding_preview_source),
+                    color = Color.White.copy(alpha = 0.42f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.16.em,
                 )
-                ValueRow(
-                    icon = Icons.ListMusic,
-                    tint = Color(0xFF1DB954),
-                    title = stringResource(R.string.onboarding_feat_spotify_title),
-                    body = stringResource(R.string.onboarding_feat_spotify_body),
-                )
+                Spacer(Modifier.size(18.dp))
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
+
+            // Editorial geometric record sleeve artwork.
+            VinylSleeveArt(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+
+            Spacer(Modifier.height(16.dp))
 
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.onboarding_try_heading),
-                    color = MutedText,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.12.em,
-                    modifier = Modifier.weight(1f),
-                )
-                AnimatedVisibility(
-                    visible = activeShowcase != null && playerState.playWhenReady,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.onboarding_now_playing, activeShowcase?.title.orEmpty()),
-                        color = HearRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = stringResource(R.string.onboarding_preview_title),
+                        color = Color.White,
+                        style = tight(18.sp, FontWeight.Bold, (-0.02).em),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.onboarding_preview_artist),
+                        color = Color.White.copy(alpha = 0.56f),
+                        style = tight(13.sp, FontWeight.Normal),
+                        maxLines = 1,
+                    )
                 }
+                Icon(
+                    Icons.HeartFilled,
+                    contentDescription = null,
+                    tint = FocalRed,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SHOWCASE_SONGS.forEach { song ->
-                    val track = resolved[song.id]
-                    val isCurrent = track != null && track.id == playerState.mediaId
-                    val isPlaying = isCurrent && playerState.playWhenReady
-                    ShowcaseSongRow(
-                        song = song,
-                        track = track,
-                        isCurrent = isCurrent,
-                        isPlaying = isPlaying,
-                        isLoading = loadingId == song.id,
-                        onClick = { onSongClick(song) },
+            // Crisp progress bar.
+            Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f)),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                )
+                Canvas(Modifier.fillMaxWidth().height(10.dp)) {
+                    drawCircle(
+                        color = Color.White,
+                        radius = 4.dp.toPx(),
+                        center = Offset(size.width * progress, size.height / 2f),
                     )
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("1:24", color = Color.White.copy(alpha = 0.42f), fontSize = 10.sp)
+                Text("4:03", color = Color.White.copy(alpha = 0.42f), fontSize = 10.sp)
+            }
 
-            Spacer(Modifier.height(18.dp))
-        }
+            Spacer(Modifier.height(12.dp))
 
-        // Pinned bottom CTAs
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, BaseObsidian.copy(alpha = 0.92f), BaseObsidian),
-                    ),
-                )
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PrimaryButton(
-                label = stringResource(R.string.onboarding_import_spotify),
-                icon = Icons.Link,
-                trailingIcon = null,
-                background = Color(0xFF1DB954),
-                contentColor = Color(0xFF0A140D),
-                onClick = onImportSpotify,
-            )
-            PrimaryButton(
-                label = stringResource(R.string.onboarding_start_listening),
-                icon = null,
-                trailingIcon = Icons.ChevronRight,
-                background = Color.White,
-                contentColor = BaseObsidian,
-                onClick = onStartListening,
-            )
+            // Transport row using Hear's real vector icons.
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Icon(Icons.ShuffleL, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
+                Icon(Icons.SkipBack, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(22.dp))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.PauseSolid, contentDescription = null, tint = CanvasBlack, modifier = Modifier.size(20.dp))
+                }
+                Icon(Icons.SkipForward, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(22.dp))
+                Icon(Icons.Repeat, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
+            }
         }
     }
 }
 
+/** Minimalist dark vinyl sleeve artwork drawn procedurally so it stays crisp on every density. */
 @Composable
-private fun FeaturePill(text: String) {
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
-    ) {
-        Text(
-            text = text,
-            color = Color.White.copy(alpha = 0.9f),
-            style = tight(12.5.sp, FontWeight.SemiBold),
+private fun VinylSleeveArt(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF2B1419), Color(0xFF161318), Color(0xFF0E0E12)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+        )
+        // Subtle architectural horizon glow.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFCE2E3B).copy(alpha = 0.55f), Color.Transparent),
+                center = Offset(size.width * 0.68f, size.height * 0.34f),
+                radius = size.width * 0.62f,
+            ),
+            radius = size.width * 0.62f,
+            center = Offset(size.width * 0.68f, size.height * 0.34f),
+        )
+        // Crisp minimalist vinyl groove arcs.
+        val center = Offset(size.width * 0.5f, size.height * 0.58f)
+        for (i in 1..6) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.055f),
+                radius = size.width * (0.14f + i * 0.058f),
+                center = center,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+        // Vinyl center label.
+        drawCircle(color = Color(0xFF0E0E12), radius = size.width * 0.12f, center = center)
+        drawCircle(color = Color(0xFFD6303E).copy(alpha = 0.85f), radius = size.width * 0.055f, center = center)
+        drawCircle(color = Color(0xFF0E0E12), radius = size.width * 0.016f, center = center)
+        // Subtle matte frame edge.
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.07f),
+            size = Size(size.width, size.height),
+            cornerRadius = CornerRadius(16.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
     }
 }
 
 @Composable
-private fun ValueRow(icon: ImageVector, tint: Color, title: String, body: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
+private fun ShowcaseScreen(
+    playerState: PlayerState,
+    resolved: Map<String, Track>,
+    loadingId: String?,
+    onBack: () -> Unit,
+    onSkip: () -> Unit,
+    onSongClick: (ShowcaseSong) -> Unit,
+    onImportSpotify: () -> Unit,
+    onStartListening: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        // Minimal top row: back arrow and quiet Skip.
+        Row(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(tint.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+            Box(
+                Modifier
+                    .minTouchTarget()
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.ArrowLeft,
+                    contentDescription = stringResource(R.string.onboarding_back),
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Box(
+                Modifier
+                    .minTouchTarget()
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onSkip)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_skip),
+                    color = MetaText,
+                    style = tight(14.sp, FontWeight.Medium),
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, style = tight(14.5.sp, FontWeight.Bold))
-            Spacer(Modifier.height(2.dp))
-            Text(body, color = MutedText, fontSize = 12.5.sp, lineHeight = 1.3.em)
+
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.onboarding_showcase_title),
+                color = Color.White,
+                fontSize = 32.sp,
+                lineHeight = 1.08.em,
+                letterSpacing = (-0.03).em,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.onboarding_showcase_body),
+                color = SubheadText,
+                style = lines(15.sp, FontWeight.Normal),
+            )
+
+            Spacer(Modifier.height(30.dp))
+
+            Text(
+                text = stringResource(R.string.onboarding_try_heading),
+                color = MetaText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.14.em,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // Flat, hairline-divided editorial track list.
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(DividerLine))
+            SHOWCASE_SONGS.forEach { song ->
+                val track = resolved[song.id]
+                val isCurrent = track != null && track.id == playerState.mediaId
+                val isPlaying = isCurrent && playerState.playWhenReady
+                ShowcaseTrackRow(
+                    song = song,
+                    track = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isPlaying,
+                    isLoading = loadingId == song.id,
+                    onClick = { onSongClick(song) },
+                )
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(DividerLine))
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+
+        // Bottom CTAs: calm 14dp corners, crisp white primary, quiet bordered secondary, no chevrons.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ActionButton(
+                label = stringResource(R.string.onboarding_start_listening),
+                background = Color.White,
+                contentColor = CanvasBlack,
+                onClick = onStartListening,
+            )
+            ActionButton(
+                label = stringResource(R.string.onboarding_import_spotify),
+                background = CardFill,
+                contentColor = Color.White,
+                borderColor = Color.White.copy(alpha = 0.14f),
+                leadingIcon = Icons.Link,
+                onClick = onImportSpotify,
+            )
         }
     }
 }
 
 @Composable
-private fun ShowcaseSongRow(
+private fun ShowcaseTrackRow(
     song: ShowcaseSong,
     track: Track?,
     isCurrent: Boolean,
@@ -602,52 +674,47 @@ private fun ShowcaseSongRow(
     isLoading: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val bg = if (isCurrent) song.accent.copy(alpha = 0.16f) else CardSurface
-    val borderColor = if (isCurrent) song.accent.copy(alpha = 0.65f) else CardBorder
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, borderColor, shape)
+            .heightIn(min = 66.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (track != null && track.thumbs.isNotEmpty()) {
-            Cover(track.thumbs, 48.dp, Modifier.size(48.dp), RoundedCornerShape(10.dp))
+            Cover(track.thumbs, 48.dp, Modifier.size(48.dp), RoundedCornerShape(8.dp))
         } else {
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(song.accent.copy(alpha = 0.8f), song.accent.copy(alpha = 0.35f)),
-                        ),
-                    ),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF1A1A1F)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Disc, contentDescription = null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(22.dp))
+                Icon(
+                    Icons.Disc,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
 
         Column(Modifier.weight(1f)) {
             Text(
                 text = track?.title ?: song.title,
-                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.95f),
-                style = tight(15.sp, FontWeight.SemiBold),
+                color = if (isCurrent) FocalRed else Color.White,
+                style = tight(15.5.sp, FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = track?.artistLine?.takeIf { it.isNotBlank() } ?: song.artist,
-                color = MutedText,
+                color = SubheadText,
                 style = tight(13.sp, FontWeight.Normal),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -655,14 +722,14 @@ private fun ShowcaseSongRow(
         }
 
         if (isPlaying) {
-            PlayingBars(song.accent, Modifier.padding(end = 10.dp))
+            LevelBars(FocalRed, Modifier.padding(end = 14.dp))
         }
 
         Box(
             Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(if (isCurrent) song.accent else Color.White.copy(alpha = 0.12f)),
+                .background(if (isCurrent) Color.White.copy(alpha = 0.12f) else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             when {
@@ -674,14 +741,14 @@ private fun ShowcaseSongRow(
                 isPlaying -> Icon(
                     Icons.PauseSolid,
                     contentDescription = stringResource(R.string.pause),
-                    tint = Color.White,
+                    tint = FocalRed,
                     modifier = Modifier.size(16.dp),
                 )
                 else -> Icon(
                     Icons.PlaySolid,
                     contentDescription = stringResource(R.string.play),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
@@ -689,10 +756,10 @@ private fun ShowcaseSongRow(
 }
 
 @Composable
-private fun PlayingBars(color: Color, modifier: Modifier = Modifier) {
+private fun LevelBars(color: Color, modifier: Modifier = Modifier) {
     val still = LocalMotion.current.still
     val t = if (still) {
-        0.6f
+        0.55f
     } else {
         rememberInfiniteTransition(label = "bars").animateFloat(
             initialValue = 0f,
@@ -702,17 +769,17 @@ private fun PlayingBars(color: Color, modifier: Modifier = Modifier) {
         ).value
     }
     Row(
-        modifier = modifier.height(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        modifier = modifier.height(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        listOf(0.0f, 0.33f, 0.66f).forEach { offset ->
+        listOf(0.0f, 0.35f, 0.7f).forEach { offset ->
             val phase = (t + offset) % 1f
             val h = if (phase < 0.5f) phase * 2f else (1f - phase) * 2f
             Box(
                 Modifier
-                    .width(3.dp)
-                    .height((5f + 11f * h).dp)
+                    .width(2.5.dp)
+                    .height((4f + 10f * h).dp)
                     .clip(CircleShape)
                     .background(color),
             )
@@ -721,33 +788,44 @@ private fun PlayingBars(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PrimaryButton(
+private fun ActionButton(
     label: String,
-    icon: ImageVector?,
-    trailingIcon: ImageVector?,
     background: Color,
     contentColor: Color,
+    borderColor: Color? = null,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(CircleShape)
+            .clip(ButtonRadius)
             .background(background)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, ButtonRadius) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, tint = contentColor.copy(alpha = 0.85f), modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, color = contentColor, style = tight(15.5.sp, FontWeight.Bold))
-        if (trailingIcon != null) {
-            Spacer(Modifier.width(6.dp))
-            Icon(trailingIcon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
-        }
+        Text(label, color = contentColor, style = tight(15.5.sp, FontWeight.Bold, (-0.01).em))
     }
+}
+
+/** Generates a tiny tileable monochromatic noise texture (~2.7% alpha) to soften dark gradients. */
+private fun filmGrainBrush(): ShaderBrush {
+    val size = 128
+    val pixels = IntArray(size * size)
+    val rng = Random(42)
+    for (i in pixels.indices) {
+        val v = rng.nextInt(256)
+        // ~2.7% alpha monochromatic grain (7/255).
+        pixels[i] = (7 shl 24) or (v shl 16) or (v shl 8) or v
+    }
+    val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+    return ShaderBrush(ImageShader(bitmap, TileMode.Repeated, TileMode.Repeated))
 }
