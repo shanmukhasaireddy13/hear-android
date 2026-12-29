@@ -202,12 +202,36 @@ jobs:
             "$sdkmanager" "ndk;$ndk" > /dev/null
           fi
 
+      - name: Configure release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > release.jks
+            cat > keystore.properties <<EOF
+          storeFile=release.jks
+          storePassword=${KEYSTORE_PASSWORD//$'\r'/}
+          keyAlias=${KEY_ALIAS//$'\r'/}
+          keyPassword=${KEY_PASSWORD//$'\r'/}
+          EOF
+            chmod 600 release.jks keystore.properties
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set; falling back to debug key."
+          fi
+
       - name: Build the release APK
         run: ./gradlew --build-cache assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
+      - name: Clean up signing files
+        if: always()
+        run: rm -f release.jks keystore.properties
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hear-android-test-apk
+          name: hear-android-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
