@@ -214,6 +214,12 @@ fun AppScreen(model: AppModel, player: PlayerController) {
                 model.nav.push(Route.Import)
             },
         )
+        SharePromptHost(
+            model = model,
+            mediaId = state.mediaId,
+            isPlaying = state.isPlaying,
+            blocked = showGetStarted,
+        )
     }
 }
 

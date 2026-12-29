@@ -85,7 +85,7 @@
           - "**/ytmrs/{CoverFallback,FastScreen}*.kt"
           - "**/ytmrs/{ui,screens}/{AmbientTint,Avatar,Back,BarIcons,BrowsePages,Cover,DockFade,EasedShadow,EmptyPage,EqMotion,FastScroll,FitLine,FlyLayer}*.kt"
           - "**/ytmrs/{ui,screens}/{Flight,Gestures,GoToPlaying,GetStarted,Home,InfoSheets,LinkLine,Look,Menu,MiniPlayer,MoodCovers,MoodRules,Motion,NavPill,OfflinePullBanner,OpenAmount}*.kt"
-          - "**/ytmrs/{ui,screens}/{PageBackdrop,PageChrome,PageContent,PageFade,PageHost,PageParts,Palette,Press,Sheet,Shortcut,Sideways,Skeletons,SwipeRow}*.kt"
+          - "**/ytmrs/{ui,screens}/{PageBackdrop,PageChrome,PageContent,PageFade,PageHost,PageParts,Palette,Press,SharePrompt,Sheet,Shortcut,Sideways,Skeletons,SwipeRow}*.kt"
           - "**/ytmrs/{ui,screens}/{ThemeSpec,Toasts,Tokens,TopPull}*.kt"
           - "**/ui/settings/{AboveKeyboard,AppearanceGroups,CommunityThemesPage,HomeSectionsPage,MotionPage,ThemePage}*.kt"
           - "app/src/main/res/{layout,values,values-night,xml}/{styles_widget,widget_}*"
