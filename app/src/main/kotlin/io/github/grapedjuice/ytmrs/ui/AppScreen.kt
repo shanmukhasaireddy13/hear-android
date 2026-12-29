@@ -208,6 +208,11 @@ fun AppScreen(model: AppModel, player: PlayerController) {
                 GetStartedPrefs.markSeen(context)
                 showGetStarted = false
             },
+            onImportSpotify = {
+                GetStartedPrefs.markSeen(context)
+                showGetStarted = false
+                model.nav.push(Route.Import)
+            },
         )
     }
 }
