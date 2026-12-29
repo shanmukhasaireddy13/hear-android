@@ -5,7 +5,7 @@
     "prerelease": true,
     "body": "Try the new player.",
     "assets": [
-      {"name": "aeri-mobile-0.5.0-nightly.20261210-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.5.0-nightly.20261210/aeri-mobile-0.5.0-nightly.20261210-arm64-v8a.apk"}
+      {"name": "hear-android-0.5.0-nightly.20261210-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.5.0-nightly.20261210/hear-android-0.5.0-nightly.20261210-arm64-v8a.apk"}
     ]
   },
   {
@@ -13,7 +13,7 @@
     "draft": true,
     "prerelease": false,
     "assets": [
-      {"name": "aeri-mobile-0.4.2-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.2/aeri-mobile-0.4.2-arm64-v8a.apk"}
+      {"name": "hear-android-0.4.2-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.2/hear-android-0.4.2-arm64-v8a.apk"}
     ]
   },
   {
@@ -22,9 +22,9 @@
     "prerelease": false,
     "body": "## New\n- Faster start",
     "assets": [
-      {"name": "aeri-mobile-0.4.1-arm64-v8a.apk.sha256", "state": "uploaded", "size": 98, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.1/aeri-mobile-0.4.1-arm64-v8a.apk.sha256"},
-      {"name": "aeri-mobile-0.4.1-arm64-v8a.apk", "state": "uploaded", "size": 23456789, "digest": "sha256:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.1/aeri-mobile-0.4.1-arm64-v8a.apk"},
-      {"name": "mapping.txt", "state": "uploaded", "size": 5, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.1/mapping.txt"}
+      {"name": "hear-android-0.4.1-arm64-v8a.apk.sha256", "state": "uploaded", "size": 98, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.1/hear-android-0.4.1-arm64-v8a.apk.sha256"},
+      {"name": "hear-android-0.4.1-arm64-v8a.apk", "state": "uploaded", "size": 23456789, "digest": "sha256:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.1/hear-android-0.4.1-arm64-v8a.apk"},
+      {"name": "mapping.txt", "state": "uploaded", "size": 5, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.1/mapping.txt"}
     ]
   },
   {
@@ -38,7 +38,7 @@
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"name": "aeri-mobile-2.0.3-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v2.0.3/aeri-mobile-2.0.3-arm64-v8a.apk"}
+      {"name": "hear-android-2.0.3-arm64-v8a.apk", "state": "uploaded", "size": 12, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v2.0.3/hear-android-2.0.3-arm64-v8a.apk"}
     ]
   },
   {
@@ -46,7 +46,7 @@
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"name": "mapping.txt", "state": "uploaded", "size": 5, "browser_download_url": "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.0/mapping.txt"}
+      {"name": "mapping.txt", "state": "uploaded", "size": 5, "browser_download_url": "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.0/mapping.txt"}
     ]
   }
 ]

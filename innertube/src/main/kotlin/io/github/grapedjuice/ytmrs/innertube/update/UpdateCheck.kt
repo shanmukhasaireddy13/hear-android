@@ -131,7 +131,7 @@ object UpdateCheck {
     fun wanted(tag: String, current: String): Boolean = newer(tag, current)
 
     /** What a release's packages start with. */
-    private const val ASSET_APP = "aeri"
+    private const val ASSET_APP = "hear"
 
     /** The processor types a package's name can carry; one naming none runs on any. */
     private val ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

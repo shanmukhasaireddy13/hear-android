@@ -83,30 +83,30 @@ class UpdateCheckTest {
 
     @Test
     fun thePackageIsTheApkAsset() {
-        assertEquals("aeri-mobile-0.4.1-arm64-v8a.apk", name(UpdateCheck.pickRelease(feed)))
-        assertEquals("Aeri.APK", name(parse(release("v1", "Aeri.APK"))))
-        assertNull(name(parse(release("v1", "aeri-setup.exe", "aeri-1.apk.sha256", "test-tool.apk"))))
+        assertEquals("hear-android-0.4.1-arm64-v8a.apk", name(UpdateCheck.pickRelease(feed)))
+        assertEquals("Hear.APK", name(parse(release("v1", "Hear.APK"))))
+        assertNull(name(parse(release("v1", "hear-setup.exe", "hear-1.apk.sha256", "test-tool.apk"))))
         assertNull(name(parse("""{"tag_name":"v1"}""")))
         // Not from GitHub, not over HTTPS, not uploaded in full.
-        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","browser_download_url":"https://example.com/aeri.apk"}]}""")))
-        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","browser_download_url":"http://github.com/aeri.apk"}]}""")))
-        assertNull(name(parse("""{"assets":[{"name":"aeri.apk","state":"starter","browser_download_url":"https://github.com/aeri.apk"}]}""")))
+        assertNull(name(parse("""{"assets":[{"name":"hear.apk","browser_download_url":"https://example.com/hear.apk"}]}""")))
+        assertNull(name(parse("""{"assets":[{"name":"hear.apk","browser_download_url":"http://github.com/hear.apk"}]}""")))
+        assertNull(name(parse("""{"assets":[{"name":"hear.apk","state":"starter","browser_download_url":"https://github.com/hear.apk"}]}""")))
     }
 
     @Test
     fun thePackageIsOneThePhoneRuns() {
-        val all = parse(release("v1", "aeri-1-x86_64.apk", "aeri-1-armeabi-v7a.apk", "aeri-1-arm64-v8a.apk", "aeri-1.apk"))
-        assertEquals("aeri-1-arm64-v8a.apk", name(all, "arm64-v8a", "armeabi-v7a"))
-        assertEquals("aeri-1-armeabi-v7a.apk", name(all, "armeabi-v7a", "armeabi"))
-        assertEquals("aeri-1-x86_64.apk", name(all, "x86_64", "x86"))
+        val all = parse(release("v1", "hear-1-x86_64.apk", "hear-1-armeabi-v7a.apk", "hear-1-arm64-v8a.apk", "hear-1.apk"))
+        assertEquals("hear-1-arm64-v8a.apk", name(all, "arm64-v8a", "armeabi-v7a"))
+        assertEquals("hear-1-armeabi-v7a.apk", name(all, "armeabi-v7a", "armeabi"))
+        assertEquals("hear-1-x86_64.apk", name(all, "x86_64", "x86"))
         // One that names no processor runs on any.
-        assertEquals("aeri-1.apk", name(all, "x86"))
-        assertNull(name(parse(release("v1", "aeri-1-arm64-v8a.apk")), "x86_64"))
+        assertEquals("hear-1.apk", name(all, "x86"))
+        assertNull(name(parse(release("v1", "hear-1-arm64-v8a.apk")), "x86_64"))
     }
 
     @Test
     fun anUpdateIsOfferedOnlyWhenNewerAndWithAPackage() {
-        val base = "https://github.com/grapedjuice/aeri-mobile/releases/download/v0.4.1/aeri-mobile-0.4.1-arm64-v8a.apk"
+        val base = "https://github.com/shanmukhasaireddy13/hear-android/releases/download/v0.4.1/hear-android-0.4.1-arm64-v8a.apk"
         assertEquals(
             Update("0.4.1", base, 23456789, "$base.sha256", "abcdef0123456789".repeat(4), "## New\n- Faster start"),
             UpdateCheck.update(feed, "0.4.0"),
@@ -116,7 +116,7 @@ class UpdateCheckTest {
         assertNull(UpdateCheck.update(feed, "0.4.1"))
         assertNull(UpdateCheck.update(feed, "0.5.0"))
         // Newer, but nothing this phone can install: up to date.
-        assertNull(UpdateCheck.update(parse("[${release("v0.9.0", "aeri-setup.exe")}]"), "0.4.0"))
+        assertNull(UpdateCheck.update(parse("[${release("v0.9.0", "hear-setup.exe")}]"), "0.4.0"))
         assertNull(UpdateCheck.update(feed, "0.4.0", abis = listOf("x86_64")))
         assertNull(UpdateCheck.update(JsonArray(emptyList()), "0.4.0"))
     }
@@ -128,7 +128,7 @@ class UpdateCheckTest {
         assertNull(u?.sumUrl)
         assertNull(u?.digest)
         // The stable release it led up to is newer than the last test build.
-        val out = parse("[${release("v0.5.0", "aeri-0.5.0.apk")},${release("v0.5.0-nightly.20261210", "aeri-n.apk", prerelease = true)}]")
+        val out = parse("[${release("v0.5.0", "hear-0.5.0.apk")},${release("v0.5.0-nightly.20261210", "hear-n.apk", prerelease = true)}]")
         assertEquals("0.5.0", UpdateCheck.update(out, "0.5.0-nightly.20261210", UpdateChannel.Nightly)?.version)
     }
 
@@ -138,16 +138,16 @@ class UpdateCheckTest {
     private fun offered(channel: UpdateChannel, vararg releases: String) =
         UpdateCheck.update(parse(releases.joinToString(",", "[", "]")), "0.0.1", channel)?.version
 
-    private fun alpha(tag: String, draft: Boolean = false) = release(tag, "aeri.apk", prerelease = true, draft = draft)
+    private fun alpha(tag: String, draft: Boolean = false) = release(tag, "hear.apk", prerelease = true, draft = draft)
 
     @Test
     fun stableTakesNoPrereleases() {
-        val stable = release("v0.0.2", "aeri.apk")
+        val stable = release("v0.0.2", "hear.apk")
         assertEquals("0.0.2", offered(UpdateChannel.Stable, alpha("v0.0.3"), stable, alpha("v0.0.4-nightly.20261226")))
         for (tag in listOf("v0.0.3", "v0.0.3-nightly.20261226", "v0.0.3-beta.1")) {
             assertNull(offered(UpdateChannel.Stable, alpha(tag)), tag)
         }
-        assertNull(offered(UpdateChannel.Stable, release("v0.0.3", "aeri.apk", draft = true)))
+        assertNull(offered(UpdateChannel.Stable, release("v0.0.3", "hear.apk", draft = true)))
     }
 
     @Test
@@ -156,8 +156,8 @@ class UpdateCheckTest {
         assertEquals("0.0.2", offered(nightly, alpha("v0.0.2")))
         assertEquals("0.0.2-nightly.20261226", offered(nightly, alpha("v0.0.2-nightly.20261226")))
         // The newest wins, whichever kind it is.
-        assertEquals("0.0.3", offered(nightly, release("v0.0.2", "aeri.apk"), alpha("v0.0.3")))
-        assertEquals("0.0.3", offered(nightly, alpha("v0.0.2"), release("v0.0.3", "aeri.apk")))
+        assertEquals("0.0.3", offered(nightly, release("v0.0.2", "hear.apk"), alpha("v0.0.3")))
+        assertEquals("0.0.3", offered(nightly, alpha("v0.0.2"), release("v0.0.3", "hear.apk")))
         assertEquals("0.0.3-nightly.20261226", offered(nightly, alpha("v0.0.2"), alpha("v0.0.3-nightly.20261226")))
         assertEquals("0.0.3", offered(nightly, alpha("v0.0.3"), alpha("v0.0.3-nightly.20261226")))
         // Other prerelease tags and drafts are never picked.
@@ -165,20 +165,20 @@ class UpdateCheckTest {
             assertNull(offered(nightly, alpha(tag)), tag)
         }
         assertNull(offered(nightly, alpha("v0.0.4", draft = true)))
-        assertNull(offered(nightly, release("v0.0.4", "aeri.apk", draft = true)))
+        assertNull(offered(nightly, release("v0.0.4", "hear.apk", draft = true)))
     }
 
     @Test
     fun releasesWithoutAPackageArePassedOver() {
         val feed = parse(
             listOf(
-                release("v0.8.0", "aeri-setup.exe"),
-                release("v0.7.1-nightly.20270101", "aeri-0.7.1.apk", prerelease = true),
-                release("v0.7.0", "aeri-0.7.0.apk"),
-                release("v0.6.0", "aeri-0.6.0.apk"),
+                release("v0.8.0", "hear-setup.exe"),
+                release("v0.7.1-nightly.20270101", "hear-0.7.1.apk", prerelease = true),
+                release("v0.7.0", "hear-0.7.0.apk"),
+                release("v0.6.0", "hear-0.6.0.apk"),
             ).joinToString(",", "[", "]"),
         )
-        assertEquals(Update("0.7.0", "https://github.com/v0.7.0/aeri-0.7.0.apk"), UpdateCheck.update(feed, "0.5.0"))
+        assertEquals(Update("0.7.0", "https://github.com/v0.7.0/hear-0.7.0.apk"), UpdateCheck.update(feed, "0.5.0"))
         assertEquals("0.7.0", UpdateCheck.update(feed, "0.6.0")?.version)
         // The newest with a package is the one installed, and an older one is not offered.
         assertNull(UpdateCheck.update(feed, "0.7.0"))
