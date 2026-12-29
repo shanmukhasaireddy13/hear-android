@@ -518,6 +518,8 @@
     <string name="toast_picked_up">Picked up “%1$s” from your other device. Press play to carry on.</string>
     <string name="resume_on_open">Resume playback when the app opens</string>
     <string name="resume_on_open_detail">Play the last song on from where you left it.</string>
+    <string name="background_play">Background play</string>
+    <string name="background_play_detail">Keep playing music when you clear Hear from recent apps, using audio-only low-power mode to save battery.</string>
     <string name="stop_when_closed">Stop music when the app is closed</string>
     <string name="stop_when_closed_detail">Swiping Hear away in recent apps stops the music.</string>
     <string name="fade_when_pausing">Fade when pausing</string>

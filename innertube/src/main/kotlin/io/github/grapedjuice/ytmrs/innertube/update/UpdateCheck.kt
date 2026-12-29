@@ -65,7 +65,7 @@ class RateLimited(val minutes: Int) : IOException("rate limited for $minutes min
  */
 object UpdateCheck {
     /** Where the app's releases are. They can be read without signing in once the repository is public. */
-    const val REPO = "grapedjuice/aeri-mobile"
+    const val REPO = "shanmukhasaireddy13/hear-android"
     const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
     private const val NIGHTLY = "-nightly."
 

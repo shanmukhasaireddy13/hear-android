@@ -65,6 +65,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Playback, R.string.autoplay, "endless radio similar songs queue ends keep playing"),
     SettingEntry(SettingsPage.Playback, R.string.pick_up_queue, "sync continue other devices handoff"),
     SettingEntry(SettingsPage.Playback, R.string.resume_on_open, "start launch autostart continue"),
+    SettingEntry(SettingsPage.Playback, R.string.background_play, "background play battery saver audio only recent apps clear"),
     SettingEntry(SettingsPage.Playback, R.string.stop_when_closed, "swipe away recent apps quit exit kill background"),
     SettingEntry(SettingsPage.Playback, R.string.skip_on_dislike, "thumbs down next track"),
     SettingEntry(SettingsPage.Playback, R.string.shuffle_unplayed_albums, "random heard"),

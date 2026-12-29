@@ -30,6 +30,7 @@ private fun PlaybackPage(model: AppModel) {
     val fade by prefs.fadeWhenPausing.collectAsState()
     val pickUp by prefs.pickUpQueue.collectAsState()
     val resume by prefs.resumeOnOpen.collectAsState()
+    val backgroundPlay by prefs.backgroundPlay.collectAsState()
     val stopOnClose by prefs.stopWhenClosed.collectAsState()
     val skipOnDislike by prefs.skipOnDislike.collectAsState()
     val unplayed by prefs.shuffleUnplayedAlbums.collectAsState()
@@ -49,6 +50,8 @@ private fun PlaybackPage(model: AppModel) {
             Toggle(stringResource(R.string.pick_up_queue), stringResource(R.string.pick_up_queue_detail), pickUp) { prefs.setPickUpQueue(it) }
             Divider()
             Toggle(stringResource(R.string.resume_on_open), stringResource(R.string.resume_on_open_detail), resume) { prefs.setResumeOnOpen(it) }
+            Divider()
+            Toggle(stringResource(R.string.background_play), stringResource(R.string.background_play_detail), backgroundPlay) { prefs.setBackgroundPlay(it) }
             Divider()
             Toggle(stringResource(R.string.stop_when_closed), stringResource(R.string.stop_when_closed_detail), stopOnClose) { prefs.setStopWhenClosed(it) }
             Divider()

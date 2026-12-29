@@ -184,6 +184,10 @@ class PlaybackPrefs(context: Context) {
 
     /** Swiping the app away in recent apps stops the music. */
     val stopWhenClosed: StateFlow<Boolean> = _stopWhenClosed.asStateFlow()
+    private val _backgroundPlay = MutableStateFlow(true)
+
+    /** Keep playing audio-only in low-power mode when Hear is cleared from recent apps. */
+    val backgroundPlay: StateFlow<Boolean> = _backgroundPlay.asStateFlow()
     private val _skipOnDislike = MutableStateFlow(false)
 
     /** Dislike goes on to the next song once the dislike is kept (off, as on the desktop). */
@@ -307,6 +311,7 @@ class PlaybackPrefs(context: Context) {
             _fadePause.value = prefs.getBoolean(FADE_PAUSE, true)
             _resumeOnOpen.value = prefs.getBoolean(RESUME_ON_OPEN, false)
             _stopWhenClosed.value = prefs.getBoolean(STOP_WHEN_CLOSED, false)
+            _backgroundPlay.value = prefs.getBoolean(BACKGROUND_PLAY, true)
             _pickUpQueue.value = prefs.getBoolean(PICK_UP_QUEUE, true)
             _skipOnDislike.value = prefs.getBoolean(SKIP_ON_DISLIKE, false)
             _youtubeLinks.value = prefs.getBoolean(YOUTUBE_LINKS, false)
@@ -450,6 +455,11 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(STOP_WHEN_CLOSED, on) } }
     }
 
+    fun setBackgroundPlay(on: Boolean) {
+        _backgroundPlay.value = on
+        scope.launch { prefs.edit { putBoolean(BACKGROUND_PLAY, on) } }
+    }
+
     fun setSkipOnDislike(on: Boolean) {
         _skipOnDislike.value = on
         scope.launch { prefs.edit { putBoolean(SKIP_ON_DISLIKE, on) } }
@@ -527,6 +537,7 @@ class PlaybackPrefs(context: Context) {
         private const val FADE_PAUSE = "fadeWhenPausing"
         private const val RESUME_ON_OPEN = "resumeOnOpen"
         private const val STOP_WHEN_CLOSED = "stopWhenClosed"
+        private const val BACKGROUND_PLAY = "backgroundPlay"
         private const val PICK_UP_QUEUE = "pickUpQueue"
         private const val SKIP_ON_DISLIKE = "skipOnDislike"
         private const val YOUTUBE_LINKS = "youtubeLinks"

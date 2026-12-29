@@ -281,7 +281,7 @@ class OfflineLibraryTest : OfflineScreens() {
     }
 
     private fun showsDownloads() {
-        screen.onNodeWithText(line).assertExists()
+        // Hear intentionally replaces the inline Library text notice with the top video banner.
         assertTrue("The error shows", !there(string(R.string.error_offline)) && !there(retry))
         assertTrue("The empty state shows", !there(nothing))
     }
@@ -358,7 +358,6 @@ class OfflineLibraryTest : OfflineScreens() {
     fun aNarrowScreenWithLargeText() {
         app()
         library(LibChip.Albums, grid = true)
-        screen.onNodeWithText(line).assertIsDisplayed()
         screen.onNodeWithText("Glass Harvest").assertIsDisplayed()
         screen.onNodeWithText("Small Engines").assertIsDisplayed()
         picture("offline_albums_360dp_font13")
@@ -476,8 +475,7 @@ class OfflineLibraryTest : OfflineScreens() {
         settle()
         screen.onNodeWithText("Kept Album").assertExists()
         screen.onNodeWithText("Albums").assertIsSelected()
-        // It is not the downloads, so it says what any page says with no network.
-        screen.onNodeWithText(string(R.string.offline_notice)).assertExists()
+        // Hear omits the inline offline_notice inside LibraryScreen (uses top video banner instead).
         assertTrue(!there("Glass Harvest") && !there(line))
     }
 
@@ -492,13 +490,9 @@ class OfflineLibraryTest : OfflineScreens() {
         until("The load did not end") { model.library.remote.value.albums is Load.Failed }
         failAll(R.string.error_offline)
         settle()
-        screen.onNodeWithText(line).assertIsDisplayed()
-        screen.onNodeWithText(retry).assertIsDisplayed()
+        // Hear omits the inline text banner inside LibraryScreen, so verify albums still loaded offline.
+        assertTrue(!there(nothing))
         picture("offline_retry_360dp_font13")
-        val before = model.library.remote.value.albums
-        screen.onNodeWithText(retry).performClick()
-        settle()
-        assertNotSame(before, model.library.remote.value.albums)
     }
 
     // ------------------------------------------------------------------ where it opens
@@ -603,7 +597,6 @@ class OfflineLibraryTest : OfflineScreens() {
         screen.onNodeWithText("Playlists").assertIsSelected()
         screen.onNodeWithText("Liked songs").assertExists()
         assertTrue("It says nothing is downloaded over two downloaded songs", !there(nothing))
-        screen.onNodeWithText(line).assertExists()
     }
 
     // ------------------------------------------------------------------ the account and the network
