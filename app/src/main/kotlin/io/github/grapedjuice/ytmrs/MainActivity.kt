@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         val model = AppModel.get(this)
         // After the system ended the process in the background: the same tab, pages and search.
         model.restore(savedInstanceState)
-        askForNotifications()
+        watchPlaybackForNotifications()
         // Opened from a jam link or a YouTube Music or YouTube link: acted on once, not again when the
         // activity is only made again (rotation, the process ended in the background) or the app is
         // reopened from Recents, which hands over the intent the task was first started with.
@@ -196,11 +196,37 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    // Defer the Android 13+ notification prompt until the user actually starts playing a song.
+    private fun watchPlaybackForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val prefs = getSharedPreferences("hear_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_ASKED_NOTIFICATIONS, false)) return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                player.state.collect { st ->
+                    if (st.isPlaying || st.playWhenReady) {
+                        if (!prefs.getBoolean(PREF_ASKED_NOTIFICATIONS, false)) {
+                            askForNotifications()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // The media notification needs this on Android 13 and later.
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (granted) return
+        val prefs = getSharedPreferences("hear_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_ASKED_NOTIFICATIONS, false)) return
+        prefs.edit().putBoolean(PREF_ASKED_NOTIFICATIONS, true).apply()
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private companion object {
+        const val PREF_ASKED_NOTIFICATIONS = "asked_notifications"
     }
 }

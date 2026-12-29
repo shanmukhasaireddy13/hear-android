@@ -197,8 +197,19 @@ internal fun rememberCoverColors(cover: Any?): Pair<CoverColors?, Boolean> {
 
 @Composable
 fun AppScreen(model: AppModel, player: PlayerController) {
+    val context = LocalContext.current
     val state by player.state.collectAsState()
-    AppLook(model, state) { AppContent(model, player, state) }
+    var showGetStarted by remember { mutableStateOf(!GetStartedPrefs.hasSeen(context)) }
+    Box(Modifier.fillMaxSize()) {
+        AppLook(model, state) { AppContent(model, player, state) }
+        GetStartedOverlay(
+            visible = showGetStarted,
+            onContinue = {
+                GetStartedPrefs.markSeen(context)
+                showGetStarted = false
+            },
+        )
+    }
 }
 
 /** What every screen of the app is drawn with: the playing cover's colors, the motion and touch settings, and what is hidden. */
