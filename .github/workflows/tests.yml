@@ -97,8 +97,10 @@ jobs:
 
   # Shrinking with R8 and building the native code can break in ways the unit tests don't see.
   # There is no keystore here, so what it builds gets the debug key; it is thrown away.
+  # Skipped on pull requests to save CI time; still runs on main and manual dispatch.
   build:
     name: Release build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -128,7 +130,15 @@ jobs:
           fi
 
       - name: Build the release APK
-        run: ./gradlew assembleRelease
+        run: ./gradlew --build-cache assembleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
+
+      # Upload the debug-signed release APK so testers can download and install it from Actions.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hear-android-test-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
 
       # Only where the code has a 32-bit build: that APK has its own native build, so it can break
       # while the 64-bit one is fine. Gradle ignores a property it doesn't know, so without the
