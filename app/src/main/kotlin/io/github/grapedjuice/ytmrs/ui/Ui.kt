@@ -40,7 +40,15 @@ class Choice(val label: String, val detail: String? = null, val on: Boolean = fa
 class ChoiceMenu(val title: String, val options: List<Choice>, val pick: (Int) -> Unit)
 
 /** A name to type: a new playlist's, or a new one for a playlist. [hint] stands in the empty field; [done] gets the trimmed text. */
-class NameAsk(val title: String, val initial: String, val confirm: String, val hint: Int = R.string.playlist_name, val done: (String) -> Unit)
+class NameAsk(
+    val title: String,
+    val initial: String,
+    val confirm: String,
+    val hint: Int = R.string.playlist_name,
+    val maxLength: Int = PlaylistOps.MAX_NAME,
+    val isUrl: Boolean = false,
+    val done: (String) -> Unit,
+)
 
 /** A question before something that cannot be undone, or is big: [run] on [confirm]. */
 class ConfirmAsk(val title: String, val body: String, val confirm: String, val run: () -> Unit)

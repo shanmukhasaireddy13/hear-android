@@ -132,9 +132,18 @@ internal fun ImportPage(model: AppModel) {
                         spotify, s.problem, signInToSpotify, openFile = { pick(ui, open, arrayOf("*/*")) },
                         readYours = { importer.readLibrary() },
                         askLink = {
-                            ui.askName(NameAsk(ui.string(R.string.import_link_title), "", ui.string(R.string.import_link_read), R.string.import_link_hint) { link ->
-                                if (SpotifyPlaylist.isLink(link)) importer.readLink(link) else ui.toast(ui.string(R.string.import_error_not_a_link))
-                            })
+                            ui.askName(
+                                NameAsk(
+                                    title = ui.string(R.string.import_link_title),
+                                    initial = "",
+                                    confirm = ui.string(R.string.import_link_read),
+                                    hint = R.string.import_link_hint,
+                                    maxLength = 2048,
+                                    isUrl = true,
+                                ) { link ->
+                                    if (SpotifyPlaylist.isLink(link)) importer.readLink(link) else ui.toast(ui.string(R.string.import_error_not_a_link))
+                                },
+                            )
                         },
                         signOut = {
                             model.spotify.signOut()

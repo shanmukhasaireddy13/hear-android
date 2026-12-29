@@ -24,6 +24,8 @@
     <string name="import_link_title">Spotify playlist</string>
     <string name="import_link_hint">Link to the playlist</string>
     <string name="import_link_read">Continue</string>
+    <string name="import_paste">Paste</string>
+    <string name="import_clipboard_empty">Nothing copied to paste</string>
 
     <string name="import_reading">Reading the playlists…</string>
     <string name="import_reading_spotify">Reading your Spotify playlists</string>

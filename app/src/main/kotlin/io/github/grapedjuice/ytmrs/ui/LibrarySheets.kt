@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,20 +111,22 @@ private fun PlaylistPick(name: String, on: Boolean, onClick: () -> Unit) {
     ) { PickMark(on) }
 }
 
-/** A sheet with one text field: a playlist's name. Done (or the keyboard's Done) saves it. */
+/** A sheet with one text field: a playlist's name or a link. Done (or the keyboard's Done) saves it. */
 @Composable
 fun NameSheet(ui: Ui, ask: NameAsk) {
+    val context = LocalContext.current
     val state = rememberTextFieldState(ask.initial)
     val focus = remember { FocusRequester() }
     LaunchedEffect(ask) {
         state.setTextAndSelectAll(ask.initial)
         focus.requestFocus()
     }
-    val ok = PlaylistOps.cleanName(state.text.toString()).isNotEmpty()
+    val cleaned = if (ask.isUrl) state.text.toString().trim().take(ask.maxLength) else PlaylistOps.cleanName(state.text.toString())
+    val ok = cleaned.isNotEmpty()
     val done = {
         if (ok) {
             ui.closeSheet()
-            ask.done(PlaylistOps.cleanName(state.text.toString()))
+            ask.done(cleaned)
         }
     }
     Column(Modifier.imePadding().padding(bottom = sheetBottom())) {
@@ -131,22 +135,51 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().sheetField(Ytm.corners.button(25), high = 50.dp, side = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (state.text.isEmpty()) Text(stringResource(ask.hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = TextStyle(fontFamily = uiFont, color = Ytm.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Ytm.accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (ask.isUrl) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                    keyboardType = if (ask.isUrl) KeyboardType.Uri else KeyboardType.Text,
+                    autoCorrectEnabled = !ask.isUrl,
+                    imeAction = ImeAction.Done,
+                ),
                 onKeyboardAction = { done() },
-                inputTransformation = { if (length > PlaylistOps.MAX_NAME) revertAllChanges() },
+                inputTransformation = { if (length > ask.maxLength) replace(ask.maxLength, length, "") },
+                decorator = { inner ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                        if (state.text.isEmpty()) Text(stringResource(ask.hint), color = Ytm.dim, fontSize = 15.sp, maxLines = 1)
+                        inner()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (ask.isUrl) {
+                SheetButton(stringResource(R.string.import_paste), filled = false, enabled = true) {
+                    val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.primaryClip
+                        ?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                        ?.trim()
+                        .orEmpty()
+                    if (clip.isNotEmpty()) {
+                        state.edit { replace(0, length, clip.take(ask.maxLength)) }
+                    } else {
+                        ui.toast(ui.string(R.string.import_clipboard_empty))
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
             SheetButton(stringResource(R.string.cancel), filled = false, enabled = true) { ui.closeSheet() }
             SheetButton(ask.confirm, filled = true, enabled = ok) { done() }
         }
