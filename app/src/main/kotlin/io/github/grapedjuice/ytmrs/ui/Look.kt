@@ -53,7 +53,7 @@ data class Look(
     val accent: AccentChoice? = null,
     val rounding: Rounding = Rounding.Standard,
     val text: TextSize = TextSize.Standard,
-    val background: LookBackground = LookBackground.Theme,
+    val background: LookBackground = LookBackground.Fade,
     /** "Theme motion": the blurred cover flows while music plays. Off until it is picked. */
     val moves: Boolean = false,
     val dimBright: Boolean = false,
@@ -104,7 +104,7 @@ class LookPrefs(context: Context) {
             },
             rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
             text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
-            background = LookBackground.saved(prefs.getString(BACKGROUND, null).takeIf { style != null }),
+            background = prefs.getString(BACKGROUND, null).takeIf { style != null }?.let(LookBackground::saved) ?: LookBackground.Fade,
             moves = prefs.getBoolean(MOVES, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
@@ -231,15 +231,15 @@ internal fun specOf(look: Look, systemDark: Boolean): ThemeSpec {
     )
 }
 
-/** The Hear look: deep dark pages glowing softly with the playing song's cover colors. */
+/** The Hear look: deep dark pages with a soft color wash from the playing song's cover. */
 private val aeriSpec = ThemeSpec(
     style = LookStyle.Aeri,
     tone = Tone.Dark,
     accent = null,
     // A card's corners are 12 dp, a small cover's 7.5, a box's and a sheet's 21, a bar's 18.
     corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
-    pages = BackdropKind.Lights,
-    player = BackdropKind.Lights,
+    pages = BackdropKind.Fade,
+    player = BackdropKind.Fade,
     // For when the blurred cover is picked: dark behind pages and Now Playing.
     pagesCover = CoverLook(warp = 0f, level = 0.45f),
     playerCover = CoverLook(level = 0.25f),

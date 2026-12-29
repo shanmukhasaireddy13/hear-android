@@ -22,6 +22,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -123,12 +124,51 @@ class PlaybackService : MediaLibraryService() {
     /** Done once the saved queue is back in the player (or there was none to put back). */
     private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
     private val saveSoon = Runnable { saveQueue() }
+    /** True after the app task is cleared so playback shifts into audio-only low-power mode. */
+    private var lowPowerBackground = false
+
+    private fun saveIntervalMs(): Long = if (lowPowerBackground) BACKGROUND_SAVE_EVERY_MS else SAVE_EVERY_MS
+
+    /**
+     * Switches between normal foreground mode and battery-focused audio-only background mode.
+     * In background mode, hardware audio offload is enabled when no software DSP is required,
+     * wake locks use local mode for cached/downloaded tracks, and periodic saves slow to 2 min.
+     */
+    @OptIn(UnstableApi::class)
+    private fun setLowPowerBackground(enabled: Boolean) {
+        if (lowPowerBackground == enabled) return
+        lowPowerBackground = enabled
+        val active = ((session?.player as? JamGuardPlayer)?.wrappedPlayer as? SwapPlayer)?.active ?: return
+        val offloadMode = if (enabled && !services.playbackPrefs.eqOn.value && !services.playbackPrefs.tempoOn.value) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val offload = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(offloadMode)
+            .setIsGaplessSupportRequired(false)
+            .setIsSpeedChangeSupportRequired(false)
+            .build()
+        active.trackSelectionParameters = active.trackSelectionParameters.buildUpon()
+            .setAudioOffloadPreferences(offload)
+            .build()
+        val isLocal = active.currentMediaItem?.localConfiguration?.uri?.scheme in listOf("file", "content")
+        if (enabled && isLocal) {
+            active.setWakeMode(C.WAKE_MODE_LOCAL)
+        }
+        if (active.isPlaying) {
+            main.removeCallbacks(saveWhilePlaying)
+            main.postDelayed(saveWhilePlaying, saveIntervalMs())
+        }
+        Log.d(TAG, "background low-power audio mode: $enabled (offload=$offloadMode)")
+    }
+
     private val saveWhilePlaying = object : Runnable {
         override fun run() {
             saveQueue()
             if (session?.player?.isPlaying == true) {
                 services.playbackPrefs.noteListened(System.currentTimeMillis() / 1000)
-                main.postDelayed(this, SAVE_EVERY_MS)
+                main.postDelayed(this, saveIntervalMs())
             }
         }
     }
@@ -363,10 +403,13 @@ class PlaybackService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val card = computer
         when {
-            services.playbackPrefs.stopWhenClosed.value && !services.jam.active -> controls.close()
+            (!services.playbackPrefs.backgroundPlay.value || services.playbackPrefs.stopWhenClosed.value) && !services.jam.active -> controls.close()
             card?.holds == true -> {}
             else -> {
                 if (card?.shown == true) card.dismiss()
+                if (services.playbackPrefs.backgroundPlay.value && session?.player?.isPlaying == true) {
+                    setLowPowerBackground(true)
+                }
                 super.onTaskRemoved(rootIntent)
             }
         }
@@ -409,8 +452,10 @@ class PlaybackService : MediaLibraryService() {
     /** Items from the UI carry only an id and metadata; the stream is resolved when they play. */
     @OptIn(UnstableApi::class)
     private inner class Callback(car: CarBrowser) : CarCallback(car) {
-        override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
-            Futures.immediateFuture(buttons.onConnect(session, controller))
+        override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> {
+            if (controller.packageName == packageName) main.post { setLowPowerBackground(false) }
+            return Futures.immediateFuture(buttons.onConnect(session, controller))
+        }
 
         override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
             computer?.phoneButton(intent) == true
@@ -591,7 +636,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
                 main.removeCallbacks(saveWhilePlaying)
-                if (player.isPlaying) main.postDelayed(saveWhilePlaying, SAVE_EVERY_MS)
+                if (player.isPlaying) main.postDelayed(saveWhilePlaying, saveIntervalMs())
             }
         }
     }
@@ -919,8 +964,9 @@ class PlaybackService : MediaLibraryService() {
         const val MAX_NET_RETRIES = 5
         const val NET_RETRY_MS = 2000L
 
-        /** How often the place in the song is saved while playing. */
+        /** How often the place in the song is saved while playing (longer in low-power background mode). */
         const val SAVE_EVERY_MS = 30_000L
+        const val BACKGROUND_SAVE_EVERY_MS = 120_000L
 
         /** While a radio is owed: how often to look, how near the end to ask again, and how far apart the asks. */
         const val RADIO_CHECK_MS = 5_000L

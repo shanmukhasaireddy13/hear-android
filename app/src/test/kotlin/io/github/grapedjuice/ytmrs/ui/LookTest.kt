@@ -11,7 +11,7 @@ class LookTest {
     private val material = Look(style = LookStyle.Material)
     private val glass = Look(style = LookStyle.Glass)
 
-    /** Hear look down to its numbers: deep dark pages softly glowing with the playing cover's colors. */
+    /** Hear look down to its numbers: deep dark pages with a soft color wash from the playing cover. */
     @Test
     fun aeriIsBlackWithTheCoversColors() {
         val aeri = ThemeSpec(
@@ -19,8 +19,8 @@ class LookTest {
             tone = Tone.Dark,
             accent = null,
             corners = Corners(card = 0.6f, cover = 1f, thumb = 0.625f, panel = 0.875f, sheet = 0.75f, bar = 0.75f, button = 1f),
-            pages = BackdropKind.Lights,
-            player = BackdropKind.Lights,
+            pages = BackdropKind.Fade,
+            player = BackdropKind.Fade,
             pagesCover = CoverLook(warp = 0f, zoom = 1.2f, saturation = 1.5f, level = 0.45f),
             playerCover = CoverLook(warp = 1f, zoom = 1.2f, saturation = 1.5f, level = 0.25f),
         )
