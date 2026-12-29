@@ -53,7 +53,7 @@ data class Look(
     val accent: AccentChoice? = null,
     val rounding: Rounding = Rounding.Standard,
     val text: TextSize = TextSize.Standard,
-    val background: LookBackground = LookBackground.Fade,
+    val background: LookBackground = LookBackground.Theme,
     /** "Theme motion": the blurred cover flows while music plays. Off until it is picked. */
     val moves: Boolean = false,
     val dimBright: Boolean = false,
@@ -104,7 +104,7 @@ class LookPrefs(context: Context) {
             },
             rounding = pick(ROUNDING, Rounding.entries) ?: Rounding.Standard,
             text = pick(TEXT, TextSize.entries) ?: TextSize.Standard,
-            background = prefs.getString(BACKGROUND, null).takeIf { style != null }?.let(LookBackground::saved) ?: LookBackground.Fade,
+            background = LookBackground.saved(prefs.getString(BACKGROUND, null).takeIf { style != null }),
             moves = prefs.getBoolean(MOVES, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),

@@ -57,8 +57,8 @@ private fun Header(model: AppModel) {
         Modifier
             .statusBarsPadding()
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 4.dp),
+            .heightIn(min = 52.dp)
+            .padding(start = 18.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
