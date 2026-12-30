@@ -125,6 +125,7 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
+        manifestPlaceholders["appLabel"] = "Hear"
         buildConfigField("String", "LASTFM_MASKED", "\"${lastFm.first}\"")
         buildConfigField("String", "LASTFM_PAD", "\"${lastFm.second}\"")
         buildConfigField("String", "LYRICS_KEY_MASKED", "\"${lyricsKey.first}\"")
@@ -144,6 +145,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Side-by-side dev build so production Hear keeps its own login, cache, and data.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "Hear Dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

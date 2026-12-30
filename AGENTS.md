@@ -9,6 +9,7 @@ Android music player forked from `aeri-mobile` (`app.hear.music`, repo `shanmukh
   `JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"` and `GRADLE_OPTS="-Djava.net.preferIPv4Stack=true"`,
   and pass `--no-daemon --max-workers=2`.
 - Verify connected phone with `adb devices`; install in-place with `adb install -r <apk>`, launch `app.hear.music`, and check `adb logcat -d -t 80 *:E` for startup errors.
+- **Side-by-side Dev previews:** `debug` installs as **`Hear Dev`** (`app.hear.music.dev`) with separate data/login/cache (`manifestPlaceholders["appLabel"]` keeps `R.string.app_name` = `"Hear"` so all tests stay intact). Use `scripts/preview-screen.ps1 -Screen <name>` (launches debug-only `ScreenPreviewActivity`, guarded by `android.permission.DUMP`, excluded from release APKs) to visually inspect `update_available`, `update_downloading`, `update_ready`, `update_failed`, `share_prompt`, `get_started`, and `offline_banner` with real `TextureView` video playback.
 
 ## Verification Before Pushing
 Run these locally under Java 21 before pushing to GitHub:

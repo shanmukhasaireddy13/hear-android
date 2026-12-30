@@ -174,7 +174,7 @@ internal fun UpdateOverlayHost(
 }
 
 @Composable
-private fun FullScreenUpdateView(
+internal fun FullScreenUpdateView(
     updates: Updates,
     state: UpdateState,
     isPlaying: Boolean,

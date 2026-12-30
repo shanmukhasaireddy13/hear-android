@@ -62,9 +62,9 @@ private const val RELEASE_URL = "https://github.com/shanmukhasaireddy13/hear-and
 private val SHARE_BG = Color(0xFF0B0B08)
 private val SHARE_RED = Color(0xFFFF3B30)
 
-private data class SharePromptCopy(val title: String, val body: String, val shareText: String)
+internal data class SharePromptCopy(val title: String, val body: String, val shareText: String)
 
-private val SHARE_PROMPTS = listOf(
+internal val SHARE_PROMPTS = listOf(
     SharePromptCopy(
         title = "Keeping this secret?",
         body = "Free music, zero ads, and you're hiding it from your friends? A little rude.",
@@ -240,7 +240,7 @@ internal fun SharePromptHost(
 }
 
 @Composable
-private fun FullScreenShareView(
+internal fun FullScreenShareView(
     copy: SharePromptCopy,
     onShare: () -> Unit,
     onLater: () -> Unit,

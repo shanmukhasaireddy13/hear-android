@@ -11,5 +11,12 @@
                 <action android:name="io.github.grapedjuice.ytmrs.SOLVER_CHECK" />
             </intent-filter>
         </receiver>
+        <!-- Debug-only screen previewer launched from adb for real-device visual checks. -->
+        <activity
+            android:name=".ScreenPreviewActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Hear" />
     </application>
 </manifest>
