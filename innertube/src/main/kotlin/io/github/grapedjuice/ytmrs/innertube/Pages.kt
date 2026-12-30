@@ -47,7 +47,7 @@ data class PlaylistPage(
     /** Who made it, with a channel id when the page links one. */
     val owners: List<Link>,
     val thumbs: List<Thumb>,
-    /** The count the header gives; the tracks loaded when it gives none. */
+    /** The count the header gives. Without one, the tracks loaded, or null while there are more to load. */
     val count: Long?,
     /** The loaded tracks' lengths, in seconds. */
     val durationSec: Int,
@@ -81,7 +81,12 @@ data class TrackPage(val tracks: List<Track>, val continuation: String?)
 /** One more page of cards (search results, an artist's releases). */
 data class CardPage(val cards: List<Card>, val continuation: String?)
 
-enum class ArtistShelfKind { Albums, Singles, Videos, Playlists, Artists, Other }
+enum class ArtistShelfKind {
+    Albums, Singles, Videos, Playlists, Artists, Other,
+
+    /** Some of the artist's songs and albums in the account's library ("From your library"); signed in only. */
+    Library,
+}
 
 /** One shelf of an artist page. */
 data class ArtistShelf(

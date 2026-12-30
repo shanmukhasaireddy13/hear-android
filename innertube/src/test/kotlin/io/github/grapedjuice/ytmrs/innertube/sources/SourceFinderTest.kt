@@ -184,6 +184,24 @@ class SourceFinderTest {
         assertTrue(mock.targets()[5].startsWith("/t0ken/stream/"))
     }
 
+    @Test fun aSourceIsAskedForTheQualityPicked() = runBlocking<Unit> {
+        val mock = addOn(MANIFEST.replace("]}]", """,{"value":"small one","label":"Small"}]}]"""))
+        val finder = finder()
+        val own = mock.source("a")
+        val small = own.copy(quality = "small one")
+        assertEquals(listOf(SourceQuality("lossless", "Lossless", true), SourceQuality("small one", "Small", false)), finder.qualities(own))
+        assertNotNull(finder.play(listOf(own)))
+        // What's remembered of the other quality is no answer for this one.
+        assertNotNull(finder.play(listOf(small)))
+        finder.test(small)
+        assertEquals(
+            listOf("lossless", "lossless", "small+one", "small+one", "small+one"),
+            mock.targets().filter { "/manifest.json" !in it }.map { it.substringAfter("quality=") },
+        )
+        // One that doesn't answer has none to pick from.
+        assertEquals(emptyList(), finder.qualities(UserSource("http://${nowhere()}/gone", "Gone", "gone")))
+    }
+
     @Test fun nothingOfYouTubesIsSent() = runBlocking<Unit> {
         val mock = addOn()
         assertNotNull(finder().play(listOf(mock.source("a"))))

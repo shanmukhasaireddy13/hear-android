@@ -34,7 +34,7 @@ class SourceProtocolTest {
     }
 
     @Test fun manifestsAreReadLeniently() {
-        assertEquals(Manifest("mock", "Mock", true, listOf("quality" to "lossless"), true), manifest(MANIFEST))
+        assertEquals(Manifest("mock", "Mock", true, listOf("quality" to "lossless"), true, listOf(SourceQuality("lossless", "Lossless", default = true))), manifest(MANIFEST))
         // Resources as objects, downloads refused in words, an id that isn't safe as it is.
         assertEquals(Manifest("my_add_on_", "my_add_on_", false, emptyList(), false), manifest("""{"id":"my add/on?","resources":[{"name":"Search"}],"allowDownloads":"false","extra":[1,2]}"""))
         assertTrue(manifest("""{"id":7}""").allowDownloads)
@@ -55,6 +55,21 @@ class SourceProtocolTest {
         assertEquals(listOf("region" to "1", "Quality" to "high"), m.along())
         assertEquals(listOf("quality" to "LOSSLESS"), manifest("""{"id":"a"}""").along())
         assertEquals(16, manifest("""{"id":"a","settings":[${(1..40).joinToString(",") { """{"key":"k$it","default":"v"}""" }}]}""").settings.size)
+    }
+
+    @Test fun theQualityPickedGoesInPlaceOfTheSourcesOwn() {
+        fun setting(rest: String) = manifest("""{"id":"a","settings":[{"key":"region","default":"eu"},{"key":"Quality"$rest}]}""")
+        val m = setting(""","default":"high","options":[{"value":"low","label":"Small \u202efiles"},{"value":"high"},"max",320,{"label":"No value"},{"value":"low"},{"value":"${"x".repeat(65)}"}]""")
+        assertEquals(listOf(SourceQuality("low", "Small files", false), SourceQuality("high", "high", true), SourceQuality("max", "max", false)), m.qualities)
+        assertEquals(listOf("region" to "eu", "Quality" to "low"), m.along("low"))
+        // One it hasn't got (any more) isn't asked for.
+        for (none in listOf(null, "gone", "LOW")) assertEquals(listOf("region" to "eu", "Quality" to "high"), m.along(none))
+        // A setting that doesn't say what it is by itself.
+        val unsaid = setting(""","options":["a","b"]""")
+        assertEquals(listOf("region" to "eu", "quality" to "LOSSLESS"), unsaid.along())
+        assertEquals(listOf("region" to "eu", "quality" to "b"), unsaid.along("b"))
+        // Without choices, or without the setting, there's nothing to pick.
+        for (m in listOf(setting(""","default":"high""""), setting(""","options":"low""""), manifest("""{"id":"a"}"""))) assertTrue(m.qualities.isEmpty())
     }
 
     @Test fun streamAnswersAreReadLeniently() {
@@ -190,12 +205,12 @@ class SourceProtocolTest {
 
     @Test fun theListIsSavedInOrderAndSurvivesDamage() {
         val list = listOf(
-            UserSource("https://example.com/t0ken?key=s3cret", "Second, listed first", "b", enabled = false, allowDownloads = true),
+            UserSource("https://example.com/t0ken?key=s3cret", "Second, listed first", "b", enabled = false, allowDownloads = true, quality = "low"),
             UserSource("http://127.0.0.1:8080/", "First", "a", enabled = true, allowDownloads = false),
         )
         val saved = UserSource.write(list)
         assertEquals(list, UserSource.read(saved.toByteArray()))
-        assertEquals("""[{"url":"https://example.com/t0ken?key=s3cret","name":"Second, listed first","id":"b","enabled":false,"allow_downloads":true},{"url":"http://127.0.0.1:8080/","name":"First","id":"a","enabled":true,"allow_downloads":false}]""", saved)
+        assertEquals("""[{"url":"https://example.com/t0ken?key=s3cret","name":"Second, listed first","id":"b","enabled":false,"allow_downloads":true,"quality":"low"},{"url":"http://127.0.0.1:8080/","name":"First","id":"a","enabled":true,"allow_downloads":false}]""", saved)
         assertEquals("[]", UserSource.write(emptyList()))
         for (damaged in listOf("not json", """{"url":1}""", """[{"name":"no url"}]""", "", "[]")) assertTrue(UserSource.read(damaged.toByteArray()).isEmpty(), damaged)
         assertTrue(UserSource.read(byteArrayOf(0xff.toByte(), 0xfe.toByte())).isEmpty())

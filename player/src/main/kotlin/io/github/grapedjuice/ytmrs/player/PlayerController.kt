@@ -107,6 +107,7 @@ class PlayerController(context: Context) {
     private var controller: MediaController? = null
     private var hiding: Job? = null
     private var following: Job? = null
+    private val holds = ReleaseHold(::disconnect)
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -119,6 +120,13 @@ class PlayerController(context: Context) {
     val autoplay: StateFlow<Boolean> get() = services.queueSettings.autoplay
     val banned: StateFlow<Set<String>> get() = services.queueSettings.banned
     val source: StateFlow<PlaySource?> get() = services.queueSettings.source
+
+    /**
+     * Goes up each time something is started to play in the queue's place (a list, a song, a
+     * radio), so an old number never matches a newer queue. Read it once [play] or [playAll]
+     * returns, for [addRest].
+     */
+    val started: Int get() = QueueStarts.last
 
     /** Songs and artists hidden from their menus. */
     val hidden: HiddenStore get() = services.hidden
@@ -296,6 +304,7 @@ class PlayerController(context: Context) {
             android.util.Log.i(TAG, "picking up ${track.id} from another device (${q.tracks.size} in its queue)")
             services.queueSettings.source.value = null
             services.hidden.playing(list, null)
+            QueueStarts.next()
             // Paused at its start, not prepared: nothing loads until Play, as a queue put back at launch.
             c.setMediaItems(list.map { it.toMediaItem() }, start, 0)
             if (c.shuffleModeEnabled) {
@@ -363,6 +372,7 @@ class PlayerController(context: Context) {
     }
 
     fun connect() {
+        holds.keep()
         if (future != null) return
         if (following?.isActive != true) following = scope.launch { followComputer() }
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
@@ -385,7 +395,17 @@ class PlayerController(context: Context) {
         }, ContextCompat.getMainExecutor(appContext))
     }
 
-    fun release() {
+    /** Lets go of the controller, once nothing is [holding] it. */
+    fun release() = holds.release()
+
+    /**
+     * Runs [block] with the controller kept: a [release] asked for meanwhile (the screen locked,
+     * the app left) waits for its end, or for [ReleaseHold.LIMIT_MS]. For what was pressed and
+     * still has songs to load.
+     */
+    suspend fun <T> holding(block: suspend () -> T): T = holds.holding(block)
+
+    private fun disconnect() {
         controller?.removeListener(listener)
         controller = null
         hiding?.cancel()
@@ -403,9 +423,10 @@ class PlayerController(context: Context) {
     fun play(item: MediaItem, startMs: Long = 0) {
         if (away.on) return away.play(item.toTrack(), startMs)
         if (guest) return services.jam.guestPlay(item.toTrack())
+        val number = QueueStarts.next()
         val c = controller ?: return
         services.jam.queueReplaced()
-        c.setMediaItem(item, startMs.coerceAtLeast(0))
+        c.setMediaItem(item.withStart(number), startMs.coerceAtLeast(0))
         c.prepare()
         c.play()
     }
@@ -472,6 +493,8 @@ class PlayerController(context: Context) {
             tracks.getOrNull(index)?.let { services.jam.guestPlay(it) }
             return
         }
+        // Counted before anything can end this early: a list that puts nothing in must not leave the last one's number to add to.
+        val number = QueueStarts.next()
         val c = controller ?: return
         val (list, start) = QueuePlan.withoutExplicit(tracks, index, services.playbackPrefs.hideExplicit.value)
         if (list.isEmpty()) return
@@ -484,7 +507,7 @@ class PlayerController(context: Context) {
         services.hidden.picked = list[start].id
         // Another song starting in the chosen one's place (that one is hidden) starts at its beginning.
         val from = if (list[start].id == tracks.getOrNull(index)?.id) startMs.coerceAtLeast(0) else 0
-        c.setMediaItems(list.map { it.toMediaItem() }, start, from)
+        c.setMediaItems(list.map { it.toMediaItem().withStart(number) }, start, from)
         if (c.shuffleModeEnabled) {
             // A new list gets a fresh shuffle that starts with the song chosen, so every other
             // song still plays after it (a plain shuffle could put some before it).
@@ -494,6 +517,28 @@ class PlayerController(context: Context) {
         if (queued.isNotEmpty()) c.addMediaItems(start + 1, queued)
         c.prepare()
         c.play()
+    }
+
+    /**
+     * Adds the [rest] of a list that started playing before all of it had loaded, if the queue
+     * is still the one [started] numbers; false when nothing was added. The song playing goes on.
+     * In list order the rest follows the list's own songs; with shuffle on the service mixes it
+     * in with what is still to come ([QueueRules]). Not for a jam guest, nor on a computer.
+     */
+    fun addRest(started: Int, rest: List<Track>): Boolean {
+        if (away.on || guest) return false
+        val c = controller ?: return false
+        val queued = List(c.mediaItemCount) { c.getMediaItemAt(it) }
+        if (!QueuePlan.takesRest(started, this.started, queued.map { it.startedBy })) return false
+        val more = QueuePlan.withoutExplicit(rest, 0, services.playbackPrefs.hideExplicit.value).first
+        if (more.isEmpty()) return false
+        // Whether it is a hidden artist's own list takes all of it to tell.
+        val own = queued.filter { it.origin == Origin.Context && !it.mixed }.map { it.toTrack() }
+        services.hidden.playing(own + rest, services.queueSettings.source.value)
+        val batch = QueueStarts.nextRest()
+        val at = QueuePlan.restAt(queued.map { it.origin }, c.currentMediaItemIndex)
+        c.addMediaItems(at, more.map { it.toMediaItem().withStart(started, batch) })
+        return true
     }
 
     fun next() {

@@ -24,6 +24,8 @@ data class UserSource(
     val enabled: Boolean = true,
     /** Whether songs saved for offline may come from it. */
     val allowDownloads: Boolean = false,
+    /** The quality the user picked, as the source writes it ([SourceQuality.value]). Null: the source's own choice. */
+    val quality: String? = null,
 ) {
     /** The host it's on, which is as much of the address as is ever shown, and all the log has of the source. */
     val host: String get() = addressOf(url)?.host.orEmpty()
@@ -37,7 +39,7 @@ data class UserSource(
     override fun toString(): String = "UserSource($host, enabled=$enabled, allowDownloads=$allowDownloads)"
 
     companion object {
-        /** The list as it's saved, in the user's order: the same as the desktop app's. */
+        /** The list as it's saved, in the user's order: the same as the desktop app's, but for the quality, which that one has no choice of. */
         fun write(list: List<UserSource>): String = buildJsonArray {
             for (s in list) add(
                 buildJsonObject {
@@ -46,6 +48,7 @@ data class UserSource(
                     put("id", s.id)
                     put("enabled", s.enabled)
                     put("allow_downloads", s.allowDownloads)
+                    s.quality?.let { put("quality", it) }
                 },
             )
         }.toString()
@@ -62,7 +65,7 @@ data class UserSource(
                 val url = v["url"].str ?: return emptyList()
                 val name = v["name"].str ?: return emptyList()
                 val id = v["id"].str ?: return emptyList()
-                UserSource(url, name, id, v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false)
+                UserSource(url, name, id, v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false, v["quality"].str)
             }
         }
     }

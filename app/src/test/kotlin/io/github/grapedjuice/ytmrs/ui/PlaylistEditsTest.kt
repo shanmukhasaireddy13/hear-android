@@ -112,4 +112,17 @@ class PlaylistEditsTest {
         refused(gone)
         assertEquals("acdb", shown)
     }
+
+    @Test
+    fun aChangedCoverIsAskedForUntilTheOldOneIsGone() = kotlinx.coroutines.runBlocking {
+        val waits = listOf(1L, 1L)
+        suspend fun ask(vararg answers: String): Pair<String, Int> {
+            var asked = 0
+            return PlaylistEditor.changedFrom("old", waits) { answers[asked++] } to asked
+        }
+        assertEquals("new" to 1, ask("new"))
+        assertEquals("new" to 2, ask("old", "new"))
+        // Taking off a picture that was none changes nothing: it is not asked for ever.
+        assertEquals("old" to 3, ask("old", "old", "old"))
+    }
 }

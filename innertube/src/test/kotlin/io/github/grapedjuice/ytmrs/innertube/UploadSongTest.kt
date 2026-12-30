@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 
 /** Uploading a song, against canned answers: nothing here reaches YouTube. */
 class UploadSongTest {
-    private class Answer(val code: Int, vararg val headers: Pair<String, String>)
+    private class Answer(val code: Int, vararg val headers: Pair<String, String>, val body: String = "")
 
     /** A request that was made, with the bytes it sent. */
     private class Sent(val request: Request, val body: ByteArray) {
@@ -45,7 +45,7 @@ class UploadSongTest {
             req.body?.writeTo(body)
             val s = Sent(req, body.readByteArray())
             sent += s
-            response(req, answer(s), "")
+            answer(s).let { response(req, it, it.body) }
         }.build()
 
         private fun response(req: Request, a: Answer, body: String): Response =
@@ -116,6 +116,60 @@ class UploadSongTest {
             assertEquals("resumable", r.header("X-Goog-Upload-Protocol"))
             assertEquals("100000", r.header("X-Goog-Upload-Header-Content-Length"))
         }
+    }
+
+    @Test
+    fun aPlaylistsCoverIsUploadedAndThenSet() = runBlocking {
+        val picture = bytes(5_000)
+        val http = FakeHttp {
+            when (it.command) {
+                "start" -> Answer(200, "X-Goog-Upload-URL" to "https://music.youtube.com/playlist_image_upload/x?upload_id=1")
+                "upload, finalize" -> Answer(200, body = """{"encryptedBlobId":"blob"}""")
+                else -> Answer(200, body = """{"status":"STATUS_SUCCEEDED"}""")
+            }
+        }
+        api(http).setPlaylistCover("VLPLabc", picture)
+        val (start, whole, set) = http.sent
+        assertEquals(3, http.sent.size)
+        assertEquals("https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail", start.request.url.toString())
+        // Google turns an empty request down that doesn't say it is one.
+        assertEquals(0L, start.request.body!!.contentLength())
+        assertEquals("https://music.youtube.com/playlist_image_upload/x?upload_id=1", whole.request.url.toString())
+        assertEquals("0", whole.offset)
+        assertContentEquals(picture, whole.body)
+        for (s in listOf(start, whole)) {
+            assertEquals("https://music.youtube.com/playlist?list=PLabc", s.request.header("Referer"))
+            assertEquals("5000", s.request.header("X-Goog-Upload-Header-Content-Length"))
+        }
+        assertTrue(set.request.url.encodedPath.endsWith("browse/edit_playlist"))
+        assertTrue("\"playlistScottyEncryptedBlobId\":\"blob\"" in set.body.decodeToString())
+    }
+
+    @Test
+    fun aCoverThatWasNotTakenIsNotSet() = runBlocking {
+        val http = FakeHttp { if (it.command == "start") started else Answer(200, body = "{}") }
+        assertFailsWith<IOException> { api(http).setPlaylistCover("PLabc", bytes(10)) }
+        assertEquals(listOf("start", "upload, finalize"), http.sent.map { it.command })
+    }
+
+    @Test
+    fun aCoverIsNotSetInAnotherAccount() = runBlocking {
+        lateinit var tube: InnerTube
+        val http = FakeHttp {
+            if (it.command == "start") return@FakeHttp started
+            tube.account = Session("SAPISID=other", sessionIndex = 0, visitorData = "V")
+            Answer(200, body = """{"encryptedBlobId":"blob"}""")
+        }
+        tube = api(http)
+        assertFailsWith<OtherAccount> { tube.setPlaylistCover("PLabc", bytes(10)) }
+        assertEquals(2, http.sent.size)
+    }
+
+    @Test
+    fun takingTheCoverOffUploadsNothing() = runBlocking {
+        val http = FakeHttp { Answer(200, body = """{"status":"STATUS_SUCCEEDED"}""") }
+        api(http).setPlaylistCover("PLabc", null)
+        assertTrue("ACTION_REMOVE_CUSTOM_THUMBNAIL" in http.sent.single().body.decodeToString())
     }
 
     @Test

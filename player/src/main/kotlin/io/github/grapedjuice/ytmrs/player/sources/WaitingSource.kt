@@ -18,7 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Sources page for the address to be typed in again, and then has its settings and its [place] in
  * the list back. Nothing in it is private: see [SourcePrivacy].
  */
-data class WaitingSource(val name: String, val host: String, val enabled: Boolean, val allowDownloads: Boolean, val place: Int) {
+data class WaitingSource(val name: String, val host: String, val enabled: Boolean, val allowDownloads: Boolean, val place: Int, val quality: String? = null) {
     /** Whether [source] is the one that is waited for, by what a backup says of it. */
     fun fits(source: UserSource): Boolean = name == SourcePrivacy.name(source) && host == SourcePrivacy.host(source)
 
@@ -31,6 +31,7 @@ data class WaitingSource(val name: String, val host: String, val enabled: Boolea
                     put("enabled", w.enabled)
                     put("allow_downloads", w.allowDownloads)
                     put("place", w.place)
+                    w.quality?.let { put("quality", it) }
                 }
             },
         )
@@ -38,14 +39,14 @@ data class WaitingSource(val name: String, val host: String, val enabled: Boolea
         fun read(v: JsonElement?): List<WaitingSource> = v.items.mapIndexedNotNull { i, o ->
             WaitingSource(
                 o["name"].str ?: return@mapIndexedNotNull null, o["host"].str.orEmpty(),
-                o["enabled"].bool ?: false, o["allow_downloads"].bool ?: false, (o["place"].long ?: i.toLong()).coerceIn(0, 1000).toInt(),
+                o["enabled"].bool ?: false, o["allow_downloads"].bool ?: false, (o["place"].long ?: i.toLong()).coerceIn(0, 1000).toInt(), o["quality"].str,
             )
         }
     }
 }
 
 /**
- * What may be told of a source outside the phone: its name and its host, and its address only when
+ * What may be told of a source outside the phone: its name, its host and the quality picked, and its address only when
  * that is all there is to it. Its id is never told. A source makes up its own name and id, and may
  * put the key from its address in either; the host can have one too.
  */
@@ -54,10 +55,14 @@ internal object SourcePrivacy {
     private val KEY = Regex("(?=[a-z_+/=]*[0-9])[a-z0-9_+/=]{16,}|[a-z0-9_+/=]{32,}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
 
     /** The name the source gave itself, or its host when there is a key in that. */
-    fun name(s: UserSource): String {
-        val pieces = s.url.toHttpUrlOrNull()?.let { pieces(it) }.orEmpty()
-        return if (KEY.containsMatchIn(s.name) || pieces.any { s.name.contains(it, ignoreCase = true) }) host(s) else s.name
-    }
+    fun name(s: UserSource): String = if (secret(s, s.name)) host(s) else s.name
+
+    /** The quality picked for it, which is in the source's own words too. */
+    fun quality(s: UserSource): String? = s.quality?.takeUnless { secret(s, it) }
+
+    /** Whether what the source [said] may have a key in it. */
+    private fun secret(s: UserSource, said: String): Boolean =
+        KEY.containsMatchIn(said) || s.url.toHttpUrlOrNull()?.let { pieces(it) }.orEmpty().any { said.contains(it, ignoreCase = true) }
 
     fun host(s: UserSource): String = host(s.host)
 

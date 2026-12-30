@@ -139,6 +139,8 @@ class SettingsIndexTest {
         assertEquals(SettingsPage.Updates to "update_channel", first("nightly"))
         assertEquals(SettingsPage.LyricsSources to "lyrics_sources", first("lrclib"))
         assertEquals(SettingsPage.Hidden to "set_hidden", first("hidden artists"))
+        assertEquals(SettingsPage.Theme to "animated_covers", first("animated"))
+        assertEquals(SettingsPage.Theme to "clips_on_wifi", first("only on wi"))
     }
 
     @Test

@@ -176,8 +176,9 @@ object PageParse {
             title = title,
             owners = owners,
             thumbs = thumbs,
-            // A show does not say how many episodes it has: its first page's are not all of them.
-            count = songCount(h["secondSubtitle"]) ?: first.tracks.size.toLong().takeIf { it > 0 && !(token != null && Podcasts.isShow(id)) },
+            // Without a count (a show never has one) it is known once there is no more to load:
+            // the first page's rows are not all of them.
+            count = songCount(h["secondSubtitle"]) ?: first.tracks.size.toLong().takeIf { it > 0 && token == null },
             durationSec = first.tracks.sumOf { it.duration ?: 0 },
             description = description(h),
             tracks = first.tracks,
@@ -185,6 +186,34 @@ object PageParse {
             shuffle = a.shuffle,
             mix = a.mix,
             owned = owned(two),
+        )
+    }
+
+    /**
+     * An artist's songs in the account's library ([isLibraryArtist]), under the artist's name: a
+     * plain list, with a "Shuffle all" row before the songs. Null when the answer is no page at all.
+     */
+    fun libraryArtist(v: JsonElement?, id: String): PlaylistPage? {
+        val sections = sectionList(v)
+        if (sections.isNull) return null
+        val shelf = sections["contents"].items.map { it["musicShelfRenderer"] }.firstOrNull { !it.isNull }
+        val first = songRows(shelf["contents"].items)
+        val token = first.continuation ?: Parse.continuation(shelf)
+        val name = Parse.text(v["header"]["musicHeaderRenderer"]["title"]).orEmpty()
+        return PlaylistPage(
+            id = id,
+            title = name,
+            owners = if (name.isEmpty()) emptyList() else listOf(Link(name, id.removePrefix("MPLA"))),
+            // The page has no picture of its own.
+            thumbs = first.tracks.firstOrNull()?.thumbs.orEmpty(),
+            // It doesn't say how many there are: known once there is no more to load.
+            count = first.tracks.size.toLong().takeIf { token == null },
+            durationSec = first.tracks.sumOf { it.duration ?: 0 },
+            description = null,
+            tracks = first.tracks,
+            continuation = token,
+            shuffle = null,
+            mix = null,
         )
     }
 
@@ -237,11 +266,15 @@ object PageParse {
             val carousel = s["musicCarouselShelfRenderer"]
             if (carousel.isNull) continue
             val header = carousel["header"]["musicCarouselShelfBasicHeaderRenderer"]
-            // "From your library" leads to the artist's songs in an account's library (MPLA).
-            if (header["title"]["runs"][0]["navigationEndpoint"]["browseEndpoint"]["browseId"].str?.startsWith("MPLA") == true) continue
+            // "From your library", in any language: its title leads to all of the artist's songs in the account's library.
+            val library = browseRef(header["title"]["runs"][0]["navigationEndpoint"])?.takeIf { isLibraryArtist(it.browseId) }
             val title = Parse.text(header["title"]) ?: continue
             val cards = carousel["contents"].items.mapNotNull { Parse.twoRow(it["musicTwoRowItemRenderer"]) }
             if (cards.isEmpty()) continue
+            if (library != null) {
+                shelves += ArtistShelf(ArtistShelfKind.Library, title, cards, library)
+                continue
+            }
             val more = moreRef(header)
             val kind = when (cards.first().target) {
                 is Target.Album -> {

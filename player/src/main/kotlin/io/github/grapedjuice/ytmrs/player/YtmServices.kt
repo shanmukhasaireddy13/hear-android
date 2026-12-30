@@ -169,7 +169,7 @@ class YtmServices private constructor(context: Context) {
         byHand = { playbackPrefs.musicPremium.value },
     )
 
-    /** Each resolved song's loudness against YouTube's target, in dB (for normalization). */
+    /** Each resolved song's loudness in dB over -14 LUFS (for normalization). */
     val loudness = ConcurrentHashMap<String, Float>()
 
     /** Where each resolved song's audio is from. */

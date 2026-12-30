@@ -71,6 +71,34 @@ object PlaylistEdit {
         ),
     )
 
+    private const val COVER_TYPE = "PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL"
+    private const val COVER_NAME = "studio_square_thumbnail"
+
+    /** Makes the uploaded picture [blob] the playlist's cover; without one, takes its own picture off. */
+    fun coverBody(playlistId: String, blob: String?): JsonObject = edit(
+        playlistId,
+        listOf(
+            buildJsonObject {
+                if (blob != null) {
+                    put("action", "ACTION_SET_CUSTOM_THUMBNAIL")
+                    putJsonObject("addedCustomThumbnail") {
+                        putJsonObject("imageKey") {
+                            put("type", COVER_TYPE)
+                            put("name", COVER_NAME)
+                        }
+                        put("playlistScottyEncryptedBlobId", blob)
+                    }
+                } else {
+                    put("action", "ACTION_REMOVE_CUSTOM_THUMBNAIL")
+                    putJsonObject("deletedCustomThumbnail") {
+                        put("type", COVER_TYPE)
+                        put("name", COVER_NAME)
+                    }
+                }
+            },
+        ),
+    )
+
     /**
      * Takes entries out, `(videoId, setVideoId)` pairs, in one request. Without a setVideoId
      * (an empty one) the song goes wherever it is in the playlist.

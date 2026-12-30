@@ -27,7 +27,7 @@ enum class Normalization {
     /** The same, to a level 5 dB lower. */
     Quiet;
 
-    /** How far a song [loudnessDb] above YouTube's target is turned up (over 0) or down (under it), in dB. */
+    /** How far a song [loudnessDb] over -14 LUFS is turned up (over 0) or down (under it), in dB. */
     fun db(loudnessDb: Float?): Float {
         if (this == Off) return 0f
         return (-(loudnessDb ?: 0f) - if (this == Quiet) QUIET_DB else 0f).coerceAtMost(MAX_UP_DB)
@@ -172,6 +172,14 @@ class PlaybackPrefs(context: Context) {
 
     /** Liked songs are downloaded as they are liked (signed in). */
     val downloadLiked: StateFlow<Boolean> = _downloadLiked.asStateFlow()
+    private val _smartDownloads = MutableStateFlow(false)
+
+    /** The songs played most are kept downloaded ([SmartDownloads]). */
+    val smartDownloads: StateFlow<Boolean> = _smartDownloads.asStateFlow()
+    private val _smartDownloadsCount = MutableStateFlow(SmartDownloads.DEFAULT_COUNT)
+
+    /** How many songs Smart downloads keeps. */
+    val smartDownloadsCount: StateFlow<Int> = _smartDownloadsCount.asStateFlow()
     private val _fadePause = MutableStateFlow(true)
 
     /** The music fades out on pause and back in on play. */
@@ -308,6 +316,9 @@ class PlaybackPrefs(context: Context) {
             _musicPremium.value = premiumPrefs.getBoolean(MUSIC_PREMIUM, false)
             for ((key, v) in premiumPrefs.all) if (key != MUSIC_PREMIUM && v is Boolean) premiumAnswers[key] = v
             _downloadLiked.value = prefs.getBoolean(DOWNLOAD_LIKED, false)
+            // The number first: once it is on, the songs are picked.
+            _smartDownloadsCount.value = SmartDownloads.nearest(prefs.getInt(SMART_DOWNLOADS_COUNT, SmartDownloads.DEFAULT_COUNT))
+            _smartDownloads.value = prefs.getBoolean(SMART_DOWNLOADS, false)
             _fadePause.value = prefs.getBoolean(FADE_PAUSE, true)
             _resumeOnOpen.value = prefs.getBoolean(RESUME_ON_OPEN, false)
             _stopWhenClosed.value = prefs.getBoolean(STOP_WHEN_CLOSED, false)
@@ -440,6 +451,16 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(DOWNLOAD_LIKED, on) } }
     }
 
+    fun setSmartDownloads(on: Boolean) {
+        _smartDownloads.value = on
+        scope.launch { prefs.edit { putBoolean(SMART_DOWNLOADS, on) } }
+    }
+
+    fun setSmartDownloadsCount(n: Int) {
+        _smartDownloadsCount.value = n
+        scope.launch { prefs.edit { putInt(SMART_DOWNLOADS_COUNT, n) } }
+    }
+
     fun setFadeWhenPausing(on: Boolean) {
         _fadePause.value = on
         scope.launch { prefs.edit { putBoolean(FADE_PAUSE, on) } }
@@ -533,6 +554,8 @@ class PlaybackPrefs(context: Context) {
         private const val MOBILE_QUALITY = "mobileQuality"
         private const val DOWNLOAD_QUALITY = "downloadQuality"
         private const val DOWNLOAD_LIKED = "downloadLiked"
+        private const val SMART_DOWNLOADS = "smartDownloads"
+        private const val SMART_DOWNLOADS_COUNT = "smartDownloadsCount"
         private const val MUSIC_PREMIUM = "musicPremium"
         private const val FADE_PAUSE = "fadeWhenPausing"
         private const val RESUME_ON_OPEN = "resumeOnOpen"

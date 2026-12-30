@@ -128,7 +128,7 @@ class LyricsScreenPicturesTest {
     private fun open(ms: Long, style: LookStyle = LookStyle.Aeri, content: @Composable () -> Unit) {
         screen.mainClock.autoAdvance = false
         from = ms
-        screen.show(style, content)
+        screen.show(style, content = content)
         settle()
     }
 

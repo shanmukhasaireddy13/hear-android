@@ -7,12 +7,16 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 
 /** A song at a source, as what's remembered of it is kept: every character of what was asked, not as it's compared. */
-private data class SongAt(val url: String, val song: SourceSong) {
+private data class SongAt(val url: String, val quality: String?, val song: SourceSong) {
+    constructor(s: UserSource, song: SourceSong) : this(s.url, s.quality, song)
+
     override fun toString(): String = "SongAt"
 }
 
-/** A track at a source. */
-private data class TrackAt(val url: String, val track: String) {
+/** A track at a source, in the quality asked for. */
+private data class TrackAt(val url: String, val quality: String?, val track: String) {
+    constructor(s: UserSource, track: String) : this(s.url, s.quality, track)
+
     override fun toString(): String = "TrackAt"
 }
 
@@ -152,7 +156,7 @@ internal class SourceState(internal val now: () -> Long, private val log: (Strin
 
     /** Whether this is the first time lately that [s] is said to have failed at a song: said once, not for its prefetch and its play each. */
     fun firstSaid(s: UserSource, title: String): Boolean {
-        val key = TrackAt(s.url, norm(title))
+        val key = TrackAt(s, norm(title))
         return (key !in said).also { if (it) said.keep(key, SourceClient.REMEMBER, Unit) }
     }
 
@@ -223,7 +227,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
         return m
     }
 
-    private fun searchUrl(base: HttpUrl, m: Manifest, q: String) = endpoint(base, listOf("search"), listOf("q" to q) + m.along())
+    private fun searchUrl(base: HttpUrl, m: Manifest, q: String, quality: String?) = endpoint(base, listOf("search"), listOf("q" to q) + m.along(quality))
 
     /**
      * The source's tracks that are the song: searched for by title and artist, and where that finds none, by
@@ -236,11 +240,11 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
         val both = "$title ${want.artists.firstOrNull().orEmpty()}".trim()
         var sure = true
         val tally = Tally()
-        var hits = parseSearch(client.jsonPatient(searchUrl(base, m, both), local, times.request, turn), want, tally)
+        var hits = parseSearch(client.jsonPatient(searchUrl(base, m, both, source.quality), local, times.request, turn), want, tally)
         val wait = minOf(times.request, turn.until - now())
         if (hits.isEmpty() && title != both && wait > 0) {
             try {
-                hits = parseSearch(client.jsonPatient(searchUrl(base, m, title), local, wait, turn), want, tally)
+                hits = parseSearch(client.jsonPatient(searchUrl(base, m, title, source.quality), local, wait, turn), want, tally)
             } catch (e: SourceFail) {
                 if (e.why == Why.TooMany && turn.play) throw e
                 sure = false
@@ -250,16 +254,31 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
         return hits to sure
     }
 
-    /** Asks one source for the song, in its [turn]. [heard] is called once it answers (what's remembered of it isn't an answer). */
-    internal suspend fun ask(s: UserSource, want: SourceSong, purpose: Purpose, turn: Turn, heard: () -> Unit): FoundAudio? {
+    /** The address of [s], and whether it's a local one. */
+    private suspend fun reached(s: UserSource): Pair<HttpUrl, Boolean> {
         val base = addressOf(s.url) ?: throw SourceFail(Why.Refused)
         permitted(base, fromLocal = true)
         val place = stoppable { client.whereIs(base) }
         if (place == Place.Never) throw SourceFail(Why.Refused)
-        val local = place == Place.Local
+        return base to (place == Place.Local)
+    }
+
+    /** The qualities the user can pick from at [s]: none when it says of none, or doesn't answer. */
+    suspend fun qualities(s: UserSource): List<SourceQuality> = try {
+        withTimeoutOrNull(times.adding) {
+            val (base, local) = reached(s)
+            manifest(base, local, Turn(now() + times.adding, play = false)).qualities
+        }.orEmpty()
+    } catch (_: SourceFail) {
+        emptyList()
+    }
+
+    /** Asks one source for the song, in its [turn]. [heard] is called once it answers (what's remembered of it isn't an answer). */
+    internal suspend fun ask(s: UserSource, want: SourceSong, purpose: Purpose, turn: Turn, heard: () -> Unit): FoundAudio? {
+        val (base, local) = reached(s)
         val m = manifest(base, local, turn)
         if (purpose == Purpose.Download && !m.allowDownloads) return null
-        val key = SongAt(s.url, want)
+        val key = SongAt(s, want)
         if (purpose == Purpose.Play && key in state.noUse) return null
         // Twice at most: an address that came with a search, and has since run out, means searching again.
         repeat(2) {
@@ -274,7 +293,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
             var ranOut = false
             var unsaved = false
             for ((at, hit) in hits.take(TRIES).withIndex()) {
-                val track = TrackAt(s.url, hit.id)
+                val track = TrackAt(s, hit.id)
                 val kept = state.streams[track]
                 val audio = when {
                     kept != null -> kept
@@ -290,7 +309,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                     !m.stream || hit.id == "." || hit.id == ".." -> continue
                     else -> {
                         val answer = try {
-                            client.jsonPatient(endpoint(base, listOf("stream", hit.id), m.along()), local, times.request, turn)
+                            client.jsonPatient(endpoint(base, listOf("stream", hit.id), m.along(s.quality)), local, times.request, turn)
                         } catch (e: SourceFail) {
                             // That track's matter: the next one that's the song may do.
                             if (e.why != Why.Unusable && e.why != Why.Refused) throw e
@@ -371,7 +390,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
         if (go == null) {
             when (e.why) {
                 Why.Unreachable -> state.coolOff(s)
-                Why.Slow -> state.tooSlow(s, SongAt(s.url, want), started)
+                Why.Slow -> state.tooSlow(s, SongAt(s, want), started)
                 Why.TooMany -> state.leaveAlone(s, e.after)
                 // A play goes on to the next.
                 else -> tell(s, want)
@@ -399,10 +418,10 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
 
     /** Forgets where a song's audio was (after a refusal, or when it ran out), so its source is asked again. */
     fun forget(found: FoundAudio) {
-        val key = SongAt(found.source.url, found.song)
+        val key = SongAt(found.source, found.song)
         state.searches.remove(key)
         state.noUse.remove(key)
-        state.streams.remove(TrackAt(found.source.url, found.track))
+        state.streams.remove(TrackAt(found.source, found.track))
     }
 
     /** Leaves a source out for a minute: the server its file is on couldn't be reached, or went quiet, and the next song's would be asked of it too. */
@@ -436,9 +455,10 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
 
     /**
      * Checks an address the user pasted, by asking it for its manifest and trying one search: the source to
-     * add to the list (switched on), unless one of [there] has the address. Throws [SourceNotAdded].
+     * add to the list (switched on), unless one of [there] has the address. The search is for the [quality]
+     * picked, if one was. Throws [SourceNotAdded].
      */
-    suspend fun check(pasted: String, there: List<UserSource> = emptyList()): UserSource {
+    suspend fun check(pasted: String, there: List<UserSource> = emptyList(), quality: String? = null): UserSource {
         var atHome = false
         try {
             val base = normalize(pasted)
@@ -451,7 +471,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
                 atHome = local && !onThisPhone(base)
                 val m = parseManifest(client.json(endpoint(base, listOf("manifest.json")), local, times.adding))
                 // One that describes itself and then answers no search would leave every song to YouTube without a word.
-                m to client.json(searchUrl(base, m, TRIAL), local, (until - now()).coerceAtLeast(1))
+                m to client.json(searchUrl(base, m, TRIAL, quality), local, (until - now()).coerceAtLeast(1))
             } ?: throw AddFailed(AddError.Unreachable)
             if ((answer as? JsonObject)?.get("tracks") !is JsonArray) throw AddFailed(AddError.NotASource)
             state.manifests.keep(base.toString(), SourceClient.REMEMBER, m)
@@ -476,7 +496,7 @@ class SourceFinder(val client: SourceClient, private val wall: () -> Long = Syst
      * from the next song on, if it was left out; one that doesn't stays as it was. Throws [SourceNotAdded].
      */
     suspend fun test(source: UserSource) {
-        check(source.url)
+        check(source.url, quality = source.quality)
         state.lift(source.url)
     }
 

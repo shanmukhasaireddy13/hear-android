@@ -279,9 +279,10 @@ internal class SourceProvider(
         if (!allowedHere()) return null
         ready.remove(track.id)
         finder.forget(old)
-        // That source alone: another's file isn't this one.
+        // That source alone, and in the quality the song began in: any other file isn't this one.
+        val same = sources().filter { it.mark == old.source.mark }.map { it.copy(quality = old.source.quality) }
         return withTimeoutOrNull(FOUND_AGAIN) {
-            val new = finder.find(sources(), old.song, Purpose.Play, skip = { it != old.source.mark })?.takeIf(old::sameFile) ?: return@withTimeoutOrNull null
+            val new = finder.find(same, old.song, Purpose.Play)?.takeIf(old::sameFile) ?: return@withTimeoutOrNull null
             // (Another size gives another key.)
             opened(new, FOUND_AGAIN).audio.takeIf { it.key == audio.key }
         }

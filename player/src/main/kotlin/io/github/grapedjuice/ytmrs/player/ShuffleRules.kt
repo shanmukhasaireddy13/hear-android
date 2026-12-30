@@ -29,6 +29,23 @@ object ShuffleRules {
     }
 
     /**
+     * The play order once the rest of a list has come in while shuffling, [size] songs now:
+     * those [before] the one at [current] stay as they were, it and [added] (the person's added
+     * songs) come next, then every other one at random, old and new together. Songs of [heard]
+     * (with "Shuffle only unplayed album tracks") that are still to come go behind it too.
+     * Autoplay's songs still to come ([autoplay], in play order) stay last, after the random ones.
+     */
+    fun withRest(size: Int, current: Int, before: List<Int>, added: List<Int>, heard: Set<Int>, autoplay: List<Int>, random: Random = Random.Default): IntArray {
+        val head = listOf(current) + added
+        val placed = (before + head).toHashSet()
+        val last = autoplay.filter { it !in placed }
+        placed += last
+        val behind = (0 until size).filter { it in heard && it !in placed } + before
+        placed += behind
+        return (behind + head + (0 until size).filter { it !in placed }.shuffled(random) + last).toIntArray()
+    }
+
+    /**
      * Where Smart shuffle's songs go among the [upcoming] songs still to come: for each one
      * mixed in (at most [candidates]), how many of the queue's own songs play before it. One
      * after every [MIX_EVERY], none past the end.

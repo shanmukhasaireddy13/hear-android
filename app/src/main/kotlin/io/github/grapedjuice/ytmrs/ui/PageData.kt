@@ -13,12 +13,15 @@ import io.github.grapedjuice.ytmrs.innertube.PlaylistPage
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.isEndlessMix
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,6 +35,9 @@ data class Paged<H, I>(
     /** The last "more" failed; scrolling to the end tries again. */
     val failed: Boolean = false,
 )
+
+/** What [PagedSource.loadAll] got: every item, or with [complete] false those of the pages that did load. */
+class Whole<I>(val items: List<I>, val complete: Boolean)
 
 /** One paged list being loaded: its state, and [more] to load the next page. */
 class PagedSource<H, I>(
@@ -82,6 +88,27 @@ class PagedSource<H, I>(
             } catch (_: Exception) {
                 val now = (_state.value as? Load.Ready)?.value ?: return@launch
                 _state.value = Load.Ready(now.copy(busy = false, failed = true))
+            }
+        }
+    }
+
+    /**
+     * Loads every page left, for what needs the whole list. It goes on from the pages already
+     * here, waits for one [more] is loading, and tries a page that failed once more. The items
+     * are the list's as it is then, with the changes made to it ([update]).
+     */
+    suspend fun loadAll(): Whole<I> {
+        var failedAt: String? = null
+        while (true) {
+            // The list may be loading again from the top.
+            state.first { it !is Load.Loading }
+            more()
+            val load = state.first { it !is Load.Loading && (it as? Load.Ready)?.value?.busy != true }
+            val p = (load as? Load.Ready)?.value ?: return Whole(emptyList(), false)
+            val token = p.token ?: return Whole(p.items, true)
+            if (p.failed) {
+                if (token == failedAt) return Whole(p.items, false)
+                failedAt = token
             }
         }
     }
@@ -147,26 +174,32 @@ class PageData(private val api: InnerTube, private val scope: CoroutineScope) {
 
     fun artist(id: String): OneShot<ArtistPage> = cached("artist:$id") { OneShot(scope) { api.artist(id) } }
 
-    fun playlist(id: String): PagedSource<PlaylistPage, Track> = cached("playlist:$id") {
+    fun playlist(id: String): PagedSource<PlaylistPage, Track> = cached("playlist:$id") { freshPlaylist(id) }
+
+    /** The same pages loaded anew and not kept, for what must not take what was loaded before. */
+    fun freshPlaylist(id: String): PagedSource<PlaylistPage, Track> {
         // The songs shown so far: a page that repeats them (the list again from the top) adds nothing and ends it.
         val seen = java.util.Collections.synchronizedSet(HashSet<String>())
-        var count: Long? = null
-        var shown = 0
-        PagedSource(
+        val asked = java.util.Collections.synchronizedSet(HashSet<String>())
+        return PagedSource(
             scope,
             first = {
-                val p = api.playlistStart(id)
+                // An artist's songs in the library come a few at a time: all of them at once, so Play and Shuffle take every one.
+                val p = if (isLibraryArtist(id)) api.playlist(id) else api.playlistStart(id)
                 seen.clear()
+                asked.clear()
                 val tracks = PlaylistPaging.fresh(p.tracks, seen)
-                count = p.count
-                shown = tracks.size
                 Paged(p.copy(tracks = tracks), tracks, p.continuation)
             },
             next = { token ->
                 val page = api.playlistMore(token)
                 val fresh = PlaylistPaging.fresh(page.tracks, seen)
-                shown += fresh.size
-                val done = fresh.isEmpty() || count?.let { shown >= it } == true || page.continuation == token
+                asked += token
+                // Songs, and none of them new (the list again from the top), or a token already used,
+                // ends it. A page with no songs that can be played does not, nor does the header's count.
+                // Nor is a list read for ever: only a mix goes on past the most pages a playlist has.
+                val done = (fresh.isEmpty() && page.tracks.isNotEmpty()) || page.continuation?.let { it in asked } == true ||
+                    (asked.size >= InnerTube.MAX_PLAYLIST_PAGES && !isEndlessMix(id))
                 fresh to (if (done) null else page.continuation)
             },
         )

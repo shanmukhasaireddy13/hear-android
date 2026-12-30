@@ -66,6 +66,9 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
     /** The paths asked for. */
     val asked = CopyOnWriteArrayList<String>()
 
+    /** The qualities the addresses of files were asked for in. */
+    val qualities = CopyOnWriteArrayList<String>()
+
     /** What the file is answered with instead, one after another: a status and headers. */
     val instead = CopyOnWriteArrayList<Pair<Int, String>>()
 
@@ -105,12 +108,12 @@ private class AddOn(@Volatile var file: ByteArray = wav(447)) : AutoCloseable {
         val path = head.split(' ')[1].substringBefore('?')
         asked += path
         when {
-            path.endsWith("/manifest.json") -> say(conn, 200, """{"id":"mine","name":"Mine","version":"1","resources":["search","stream"],"allowDownloads":true}""".toByteArray())
+            path.endsWith("/manifest.json") -> say(conn, 200, """{"id":"mine","name":"Mine","version":"1","resources":["search","stream"],"settings":[{"key":"quality","default":"high","options":["high","low"]}],"allowDownloads":true}""".toByteArray())
             path.endsWith("/search") -> {
                 Thread.sleep(slow)
                 say(conn, 200, """{"tracks":[{"id":"$track","title":"Blue Monday","artist":"New Order","duration":447}]}""".toByteArray())
             }
-            "/stream/" in path -> say(conn, 200, """{"url":"http://$address/file/s3cret","codec":"wav","container":"wav"}""".toByteArray())
+            "/stream/" in path -> qualities.add(head.split(' ')[1].substringAfter("quality=")).also { say(conn, 200, """{"url":"http://$address/file/s3cret","codec":"wav","container":"wav"}""".toByteArray()) }
             else -> {
                 instead.removeFirstOrNull()?.let { (code, headers) -> return say(conn, code, ByteArray(0), headers) }
                 val (a, b) = Regex("(?i)range: bytes=(\\d+)-(\\d*)").find(head)!!.destructured
@@ -296,6 +299,17 @@ class SourceProviderTest {
         assertNull(quickly { provider.refresh(song, audio) })
         assertTrue(other.asked.isEmpty())
         assertNull(quickly { provider.refresh(song, Resolved.External("sources", "unknown", "https://example.com/a")) })
+    }
+
+    @Test fun aSongGoesOnInTheQualityItBeganIn() {
+        val audio = assertNotNull(play())
+        list = list.map { it.copy(quality = "low") }
+        provider.changed()
+        // Its address ran out while it plays: a file in the new quality would be another one.
+        assertNotNull(quickly { provider.refresh(song, audio) })
+        // The next time it starts, it is in the new one.
+        assertNotNull(play())
+        assertEquals(listOf("high", "high", "low"), good.qualities.toList())
     }
 
     @Test fun downloadsComeFromSourcesWhenTheyMay() {

@@ -104,6 +104,25 @@ internal object SongCopies {
     /** And which of YouTube's players gave it. */
     const val SOURCE = "aeri_source"
 
+    /** Its loudness in dB over -14 LUFS. */
+    const val LOUDNESS = "aeri_loudness"
+
+    /** Noted with [LOUDNESS] when it is over -14 LUFS; one without it is as the player answered. */
+    private const val LOUDNESS_BASE = "aeri_loudness_base"
+
+    /** Notes [db], over -14 LUFS, in [m]. */
+    fun noteLoudness(m: ContentMetadataMutations, db: Float?): ContentMetadataMutations =
+        m.set(LOUDNESS, db?.toString().orEmpty()).set(LOUDNESS_BASE, "-14")
+
+    /**
+     * What is noted of a file's loudness, over -14 LUFS. Without [LOUDNESS_BASE], a figure of
+     * YouTube Music's web player is 7 dB short: it measures against -7.
+     */
+    fun loudness(m: ContentMetadata): Float? {
+        val db = m.get(LOUDNESS, "").orEmpty().toFloatOrNull() ?: return null
+        return if (m.get(LOUDNESS_BASE, "").orEmpty().isEmpty() && source(m) == Source.WebMusicSignedIn) db + 7 else db
+    }
+
     /** The file under [key], when it is one of YouTube's and every byte of it is there: one cut short has a hole, or no end. */
     fun whole(cache: Cache, key: String): SongCopy? {
         val (itag, size) = SongKey.parse(key) ?: return null
@@ -245,7 +264,7 @@ class SongCache internal constructor(context: Context, private val services: Ytm
             Resolved.File(
                 AudioStream(
                     url = "", itag = c.itag, size = c.size, durationMs = m.get(DURATION, 0L),
-                    loudnessDb = m.text(LOUDNESS).toFloatOrNull(), mimeType = m.text(MIME), userAgent = m.text(USER_AGENT),
+                    loudnessDb = SongCopies.loudness(m), mimeType = m.text(MIME), userAgent = m.text(USER_AGENT),
                 ),
                 source, c.want,
             )
@@ -268,7 +287,8 @@ class SongCache internal constructor(context: Context, private val services: Ytm
         return kept(videoId, key, network) {
             if (s.url.isNotEmpty()) {
                 val m = ContentMetadataMutations().set(MIME, s.mimeType).set(SongCopies.SOURCE, r.source.name).set(SongCopies.WANT, r.want.name)
-                    .set(DURATION, s.durationMs).set(USER_AGENT, s.userAgent).set(LOUDNESS, s.loudnessDb?.toString().orEmpty())
+                    .set(DURATION, s.durationMs).set(USER_AGENT, s.userAgent)
+                SongCopies.noteLoudness(m, s.loudnessDb)
                 cache.applyContentMetadataMutations(key, ContentMetadataMutations.setContentLength(m, s.size))
                 synchronized(cache) { kept.added(cache, key) }
             }
@@ -345,7 +365,6 @@ class SongCache internal constructor(context: Context, private val services: Ytm
         private const val MIME = "aeri_mime"
         private const val DURATION = "aeri_duration"
         private const val USER_AGENT = "aeri_agent"
-        private const val LOUDNESS = "aeri_loudness"
         private const val EXPIRES = "aeri_expires"
         private const val NEVER = Long.MAX_VALUE
 

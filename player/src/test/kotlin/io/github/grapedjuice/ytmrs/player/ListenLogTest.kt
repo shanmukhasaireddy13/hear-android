@@ -40,6 +40,8 @@ class ListenLogTest {
         val line = TrackJson.write(PlayJson.encode(p))
         assertFalse('\n' in line)
         assertEquals(p, PlayJson.decode(TrackJson.read(line)))
+        val video = p.copy(song = p.song.copy(musicVideo = true))
+        assertEquals(video, PlayJson.decode(PlayJson.encode(video)))
         val bare = Play(Track("b", "B"), 5, -300, 0, null, PlayEnd.Quit)
         assertEquals(bare, PlayJson.decode(PlayJson.encode(bare)))
         assertNull(PlayJson.decode(TrackJson.read("""{"started_ms":1}""")))

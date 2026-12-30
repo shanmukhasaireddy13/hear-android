@@ -92,6 +92,8 @@ class BackStackTest {
         assertEquals(Route.Playlist("PLx", "Top"), routeForMore(BrowseRef("VLPLx"), "Top", null))
         // All of an artist's songs, from their page.
         assertEquals(Route.Playlist("OLAK5uy_1", "Top", artist = Link("X", "UC1")), routeForMore(BrowseRef("VLOLAK5uy_1"), "Top", Link("X", "UC1")))
+        // Those of them in the account's library.
+        assertEquals(Route.Playlist("MPLAUC1", "Mine", artist = Link("X", "UC1")), routeForMore(BrowseRef("MPLAUC1", "p"), "Mine", Link("X", "UC1")))
         val grid = routeForMore(BrowseRef("MPADUC1", "p"), "Albums", Link("X", "UC1"))
         assertTrue(grid is Route.Releases)
         assertTrue(routeForMore(BrowseRef("UC1", "p"), "Videos", null) is Route.Browse)

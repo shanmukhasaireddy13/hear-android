@@ -6,6 +6,7 @@ import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
+import io.github.grapedjuice.ytmrs.player.PlaybackPrefs
 import kotlinx.coroutines.launch
 
 /** Downloads of more songs than this ask first. */
@@ -26,9 +27,13 @@ fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = nul
     // A list with no songs has nothing to show later.
     val record = about?.takeIf { tracks.isNotEmpty() }?.asDownloadedList(tracks)
     // With every song on the phone already, the list itself is still noted.
-    if (wanted.isEmpty()) record?.let(offline.lists::put)
+    if (wanted.isEmpty()) {
+        offline.own(tracks)
+        record?.let(offline.lists::put)
+    }
     if (todo.isEmpty()) return
     val go = {
+        offline.own(tracks)
         offline.download(todo, listId)
         record?.let(offline.lists::put)
         // Off Wi-Fi with Wi-Fi only on (or on a network without internet) they wait: say so.
@@ -78,6 +83,25 @@ fun Ui.downloadAll(listId: String?, about: Card? = null, all: suspend () -> List
         val tracks = all()
         if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId, about = about)
     }
+}
+
+/** Turns Smart downloads off; with songs it downloaded here, asks first whether they go or stay. */
+internal fun Ui.stopSmartDownloads(prefs: PlaybackPrefs) {
+    fun stop(keep: Boolean) {
+        prefs.setSmartDownloads(false)
+        offline.endSmart(keep)
+    }
+    val n = offline.index.entries.value.count { it.auto && it.size > 0 }
+    if (n == 0) return stop(keep = true)
+    ask(
+        ConfirmAsk(
+            string(R.string.smart_downloads_off_title), plural(R.plurals.smart_downloads_off_body, n, n), string(R.string.smart_downloads_delete),
+            other = string(R.string.smart_downloads_keep) to { stop(keep = true) },
+        ) {
+            stop(keep = false)
+            toast(string(R.string.toast_downloads_removed))
+        },
+    )
 }
 
 /** Takes [track] off the phone (or stops its download). */

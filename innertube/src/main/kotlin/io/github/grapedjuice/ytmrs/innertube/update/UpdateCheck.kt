@@ -207,8 +207,35 @@ object UpdateCheck {
         abis: List<String> = ABIS,
         nowSec: Long = System.currentTimeMillis() / 1000,
     ): Update? {
+        val feed = releases(http, current, "per_page=30", nowSec) ?: return null
+        return update(feed, current, channel, abis)
+    }
+
+    /** How many releases one page of [downloads] holds. */
+    private const val PAGE = 100
+
+    /** How many times the packages of [releases] were downloaded. The files beside them don't count. */
+    fun downloadCount(releases: JsonArray): Long = releases.sumOf { release ->
+        release["assets"].items.filter { it["name"].str.orEmpty().endsWith(".apk", ignoreCase = true) }
+            .sumOf { it["download_count"].long ?: 0L }
+    }
+
+    /** Asks GitHub for every release and adds up how often their packages were downloaded. */
+    suspend fun downloads(http: OkHttpClient, current: String, nowSec: Long = System.currentTimeMillis() / 1000): Long {
+        var total = 0L
+        var page = 1
+        while (true) {
+            val feed = releases(http, current, "per_page=$PAGE&page=$page", nowSec) ?: throw IOException("HTTP 404")
+            total += downloadCount(feed)
+            if (feed.size < PAGE) return total
+            page++
+        }
+    }
+
+    /** One answer with releases, or null when the repository is not there. */
+    private suspend fun releases(http: OkHttpClient, current: String, query: String, nowSec: Long): JsonArray? {
         val request = Request.Builder()
-            .url("$RELEASES_API?per_page=30")
+            .url("$RELEASES_API?$query")
             .header("User-Agent", "Hear/$current")
             .header("Accept", "application/vnd.github+json")
             .build()
@@ -217,12 +244,11 @@ object UpdateCheck {
             rateLimitWait(r.code, { r.header(it) }, nowSec)?.let { throw RateLimited(((it + 59) / 60).toInt()) }
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             // A Wi-Fi sign-in page can answer in GitHub's place: that does not mean "up to date".
-            val feed = try {
+            return try {
                 Json.parseToJsonElement(r.body.wholeText()) as? JsonArray
             } catch (_: Exception) {
                 null
             } ?: throw IOException("GitHub did not answer with its releases")
-            return update(feed, current, channel, abis)
         }
     }
 }

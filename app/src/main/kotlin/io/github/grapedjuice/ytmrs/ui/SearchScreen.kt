@@ -2,7 +2,6 @@ package io.github.grapedjuice.ytmrs.ui
 
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
@@ -18,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -44,11 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -65,11 +59,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.grapedjuice.ytmrs.player.elsewhere.ElsewhereLink
-import io.github.grapedjuice.ytmrs.ui.glass.coverGlass
 import io.github.grapedjuice.ytmrs.ui.glass.floatingGlass
-import io.github.grapedjuice.ytmrs.ui.glass.glassSource
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
-import io.github.grapedjuice.ytmrs.ui.glass.rememberGlassLayer
 import io.github.grapedjuice.ytmrs.ui.glass.underGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,7 +73,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -103,14 +93,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
-import io.github.grapedjuice.ytmrs.innertube.Card
-import io.github.grapedjuice.ytmrs.innertube.SearchResults
+import io.github.grapedjuice.ytmrs.innertube.SearchScope
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.YtLink
 import io.github.grapedjuice.ytmrs.player.PlayerController
 import io.github.grapedjuice.ytmrs.ui.recognize.openRecognize
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import io.github.grapedjuice.ytmrs.player.PlayerState
 
@@ -162,6 +152,11 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // A flow's own: another kind's list never shows for a frame under the new chip.
     val filteredLoad = androidx.compose.runtime.key(filteredFlow) { filteredFlow?.collectAsState()?.value }
     val content = LocalContentFilter.current
+    // Library and Uploads have results of their own, and no kinds to pick.
+    val tab by model.searchTabs.shown.collectAsState()
+    val everywhere = tab.scope == SearchScope.Everywhere
+    val shownResults = if (everywhere) results else tab.results
+    val kinds = everywhere && filter != SearchFilter.All
 
     // Back from the results clears them; the query goes with them, so the field and the page
     // below it agree. What was there before the search fades in.
@@ -182,8 +177,10 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     val view = LocalView.current
     val hideScope = rememberCoroutineScope()
     val ui = LocalUi.current
-    fun submit(q: String) {
-        if (q.isBlank()) return
+    fun submit(typed: String) {
+        // Without the spaces around it, as it is searched for: the field and the results then agree.
+        val q = typed.trim()
+        if (q.isEmpty()) return
         // A link to a song, album, playlist or artist is opened, not searched for.
         AppLinks.parse(q)?.let { link ->
             field.clearText()
@@ -221,9 +218,17 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     val stuck by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset.toFloat() >= titleHeight - stuckPx } }
     val landing = rememberLanding(model)
     val browse = rememberBrowse(model)
-    // More of a filtered list as its end comes near.
+    // More of a filtered list as its end comes near; after a failure, once the list is scrolled again.
     val paged = (filteredLoad as? Load.Ready)?.value
-    LoadMoreAtEnd(list, filter != SearchFilter.All && paged != null && paged.token != null && !paged.busy && !paged.failed) {
+    val moreFailed = paged?.failed == true
+    var scrolledSince by remember(moreFailed) { mutableStateOf(false) }
+    LaunchedEffect(moreFailed) {
+        if (!moreFailed) return@LaunchedEffect
+        snapshotFlow { list.isScrollInProgress }.drop(1).collect { if (it) scrolledSince = true }
+    }
+    LoadMoreAtEnd(list, kinds && paged != null && paged.token != null && !paged.busy && (!moreFailed || scrolledSince)) {
+        // One try for each time it is scrolled.
+        scrolledSince = false
         when (val f = filtered) {
             is Filtered.Tracks -> f.source.more()
             is Filtered.Cards -> f.source.more()
@@ -234,15 +239,19 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
     // Suggestions for typed text not searched yet (focused or not: after a suggestion's page and
     // Back they still show under it, so the page matches the field); the results once searched;
     // the listener's own things and what there is to browse otherwise.
-    val typing = field.text.isNotBlank() && field.text.toString() != searched
+    val typing = toSearch(field.text.toString(), searched)
     // A pasted link shows what opening it does, in place of suggestions.
     val pastedLink = if (typing) AppLinks.parse(field.text.toString()) else null
     Box(Modifier.fillMaxSize()) {
         // Gray rows stand in for what is loading, and fade out before the results rise in, once. Each
-        // chip has its own: one whose list is there already just shows it.
-        val loading = if (filter == SearchFilter.All) results is Load.Loading else filteredLoad == null || filteredLoad is Load.Loading
-        val standIn = androidx.compose.runtime.key(filter, filteredFlow) { rememberStandIn(searched != null && loading) }
-        val resultCascade = rememberCascade((results as? Load.Ready)?.value.takeIf { !standIn.showing }, RISE)
+        // tab and chip has its own: one whose list is there already just shows it.
+        val loading = if (kinds) filteredLoad == null || filteredLoad is Load.Loading else shownResults is Load.Loading
+        val standIn = androidx.compose.runtime.key(tab.scope, filter, filteredFlow) { rememberStandIn(searched != null && loading) }
+        // Each tab's results rise in on their own: back on a tab, what was there just shows.
+        val ready = (shownResults as? Load.Ready)?.value.takeIf { !standIn.showing }
+        val resultCascade = SearchScope.entries.associateWith { s ->
+            androidx.compose.runtime.key(s) { rememberCascade(ready.takeIf { s == tab.scope }, RISE) }
+        }.getValue(tab.scope)
         val filteredArrival = androidx.compose.runtime.key(filteredFlow) { rememberArrival(filteredLoad is Load.Ready && !standIn.showing, RISE) }
         // Back from the results: everything under the field fades in (it and the title stay).
         val fadeIn = Modifier.graphicsLayer {
@@ -274,7 +283,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                 typing && pastedLink != null -> item(key = "link") { LinkRow(model, pastedLink) { submit(field.text.toString()) } }
                 typing -> suggestionItems(suggestions.takeIf { it.query.isNotBlank() }?.let { it.copy(hits = content.cards(it.hits)) }, onTerm = ::submit, onFill = { t ->
                     field.setTextAndPlaceCursorAtEnd("$t ")
-                }, onHit = { c ->
+                }, onRemove = model.suggesting::remove, onHit = { c ->
                     val route = routeFor(c)
                     keyboard?.hide()
                     focusManager.clearFocus()
@@ -289,14 +298,21 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                     ui.openCardMenu(c)
                 })
                 searched != null && field.text.isNotEmpty() -> {
-                    item(key = "chips") { FilterChips(filter, podcasts, model::setFilter) }
+                    if (tab.offered) item(key = "tabs") { SearchTabsRow(tab.scope, model::pickTab) }
+                    if (everywhere) item(key = "chips") { FilterChips(filter, podcasts, model::setFilter) }
                     if (standIn.showing) {
                         item(key = "gray") { SearchSkeleton(standIn) }
-                    } else if (filter == SearchFilter.All) {
-                        when (val r = results) {
+                    } else if (!kinds) {
+                        // Videos stay in the listener's own library and uploads.
+                        val kept = if (everywhere) content else content.withVideos()
+                        when (val r = shownResults) {
                             is Load.Failed -> item { Failed(r.message, onRetry = model::retrySearch) }
-                            is Load.Ready -> resultItems(content.search(r.value), state.mediaId, ui, resultCascade) {
-                                NoMatch(model, r.value.query, filter, r.value.corrected, onSearch = ::submit)
+                            is Load.Ready -> resultItems(kept.search(r.value), state.mediaId, ui, resultCascade, onSearch = ::submit, onShowAll = {
+                                model.setFilter(it)
+                                // From its first one: the heading tapped may be far down the page.
+                                list.requestScrollToItem(0)
+                            }) {
+                                NoMatch(model, r.value.query, tab.scope, filter, r.value.corrected, onSearch = ::submit)
                             }
                             is Load.Loading, null -> {}
                         }
@@ -304,7 +320,7 @@ fun SearchScreen(model: AppModel, player: PlayerController, state: PlayerState, 
                         val kept = if (filter == SearchFilter.Videos) content.withVideos() else content
                         val shownLoad = (filteredLoad as? Load.Ready)?.value?.let { v -> Load.Ready(Paged<Unit, Any?>(v.head, kept.items(v.items), v.token, v.busy, v.failed)) } ?: filteredLoad
                         filteredItems(shownLoad, state.mediaId, ui, filteredArrival, onRetry = model::retrySearch) {
-                            NoMatch(model, searched.orEmpty(), filter, null, onSearch = ::submit)
+                            NoMatch(model, searched.orEmpty(), tab.scope, filter, null, onSearch = ::submit)
                         }
                     }
                 }
@@ -423,35 +439,6 @@ private fun SearchField(state: TextFieldState, stuck: Boolean, onSearch: () -> U
     }
 }
 
-private fun LazyListScope.suggestionItems(s: Suggestions?, onTerm: (String) -> Unit, onFill: (String) -> Unit, onHit: (Card) -> Unit, onHitMenu: (Card) -> Unit) {
-    if (s == null) return
-    items(s.terms, contentType = { "term" }) { t ->
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onTerm(t.text) }.padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Search, contentDescription = null, tint = Ytm.dim, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(14.dp))
-            Text(t.text, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(Icons.Fill, stringResource(R.string.use_suggestion), onClick = { onFill(t.text) }, size = 40.dp, iconSize = 18.dp)
-        }
-    }
-    items(s.hits, contentType = { "hit" }) { c ->
-        Row(
-            // A long press opens its menu (a song's, or an album's or artist's), as everywhere else.
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).combinedClickable(onLongClick = { onHitMenu(c) }) { onHit(c) }.padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Cover(c.thumbs, 48.dp, Modifier.size(48.dp), if (c.round) CircleShape else Ytm.corners.thumb(10))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(c.title, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(cardLine(c, withKind = true), color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 /**
  * What a link in the field does when opened: Play this song (with the song's cover and name once
  * it is looked up), Open this album, playlist or artist, or Open link. One from another music
@@ -503,104 +490,6 @@ private fun LinkRow(model: AppModel, link: AppLink, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(t?.title ?: label, color = Ytm.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (t != null) listOf(label, t.artistLine).filter { it.isNotEmpty() }.joinToString(" · ") else "", color = Ytm.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** How the results rise in: longer and from further down than a page's rows. */
-private val RISE = Entrance(ms = 340, rise = 18.dp)
-
-/** Everything found, kind by kind; [none] when that is nothing. */
-private fun LazyListScope.resultItems(r: SearchResults, playing: String?, ui: Ui, cascade: Cascade, none: @Composable () -> Unit) {
-    val player = ui.player
-    var block = 0
-    fun next(): Modifier = Modifier.cascade(cascade, block++)
-    // Rows of songs come in one after the other.
-    fun songs(l: List<Track>) {
-        val first = block
-        block += l.size
-        itemsIndexed(l, contentType = { _, _ -> "song" }) { i, t -> Box(Modifier.cascade(cascade, first + i)) { SongRow(t, t.id == playing, onClick = { player.play(t) }) } }
-    }
-    if (r.isEmpty) {
-        item(key = "none") { Box(Modifier.cascade(cascade, 0)) { none() } }
-        return
-    }
-    r.top?.let { top -> val m = next(); item { Box(m) { TopResult(top, onLongClick = { ui.openCardMenu(top) }) { openCard(top, ui, null) } } } }
-    if (r.songs.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.songs), m.padding(top = 16.dp, bottom = 4.dp)) }
-        songs(r.songs.take(6))
-    }
-    if (r.artists.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.artists), m.padding(top = 20.dp, bottom = 10.dp)) }
-        item { Box(m) { CardRow(r.artists, withKind = true) { c, o -> openCard(c, ui, o) } } }
-    }
-    if (r.albums.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.albums), m.padding(top = 20.dp, bottom = 10.dp)) }
-        item { Box(m) { CardRow(r.albums, withKind = true) { c, o -> openCard(c, ui, o) } } }
-    }
-    if (r.playlists.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.playlists), m.padding(top = 20.dp, bottom = 10.dp)) }
-        item { Box(m) { CardRow(r.playlists, withKind = true) { c, o -> openCard(c, ui, o) } } }
-    }
-    if (r.videos.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.videos), m.padding(top = 20.dp, bottom = 4.dp)) }
-        songs(r.videos.take(6))
-    }
-    if (r.podcasts.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.podcasts), m.padding(top = 20.dp, bottom = 10.dp)) }
-        item { Box(m) { CardRow(r.podcasts, withKind = true) { c, o -> openCard(c, ui, o) } } }
-    }
-    if (r.episodes.isNotEmpty()) {
-        val m = next()
-        item { SectionTitle(stringResource(R.string.episodes), m.padding(top = 20.dp, bottom = 4.dp)) }
-        songs(r.episodes.take(6))
-    }
-}
-
-/** The hero result: an artist the query names, else the first song. */
-@Composable
-private fun TopResult(c: Card, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val shape = Ytm.corners.card(28)
-    val label = kindWord(c.kind) ?: stringResource(
-        when (c.target) {
-            is Target.Artist -> R.string.kind_artist
-            is Target.Album -> R.string.kind_album
-            is Target.Playlist -> R.string.kind_playlist
-            is Target.Song -> R.string.kind_song
-        },
-    )
-    Box(Modifier.padding(16.dp).fillMaxWidth().height(200.dp).clip(shape).background(Ytm.surface).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
-        // A wide card: a dark frame drawn into a square cover would show as bars at its sides.
-        // Kept for the glass of the button over it, in the look that has glass.
-        val kept = rememberGlassLayer()
-        Box(Modifier.fillMaxSize().glassSource(kept)) {
-            CoverPx(c.thumbs, coverPx(windowWidth() - 32.dp), Modifier.fillMaxSize(), shape, trimEdges = true)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.2f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.85f))))
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 80.dp, bottom = 18.dp)) {
-            Box(Modifier.clip(Ytm.corners.button(12)).background(Color.Black.copy(alpha = 0.46f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                Text(label.uppercase(LocalConfiguration.current.locales[0]), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(c.title, color = Color.White, fontSize = 26.sp, lineHeight = 1.05.em, letterSpacing = (-0.035).em, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (c.detail.isNotEmpty()) {
-                Text(c.detail, color = Color.White.copy(alpha = 0.86f), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (c.target is Target.Song) {
-            val glass = isGlass()
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(18.dp).size(48.dp).then(if (glass) Modifier.coverGlass(kept) else Modifier.clip(CircleShape).background(Ytm.accent)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Play, contentDescription = stringResource(R.string.play), tint = if (glass) Color.White else Ytm.onAccent, modifier = Modifier.size(24.dp))
-            }
         }
     }
 }

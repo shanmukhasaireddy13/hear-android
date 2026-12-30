@@ -12,6 +12,7 @@ import io.github.grapedjuice.ytmrs.player.Hidden
 import io.github.grapedjuice.ytmrs.player.ShortsShelf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,6 +106,37 @@ class ContentFilterTest {
         assertFalse(own.dims(theirs))
         assertTrue(own.dims(other))
         assertSame(f, f.forPageOf(emptyList(), listOf(theirs, other)))
+    }
+
+    @Test
+    fun aTopResultThatIsLeftOutMakesWayForTheNext() {
+        val video = Track("v", "Live", listOf(Link("Guest", "UC2")), video = true)
+        for ((f, t) in listOf(ContentFilter(explicit = true) to explicit, ContentFilter(videos = true) to video, ContentFilter(hidden = hidden) to theirs)) {
+            val r = f.search(SearchResults("q", listOf(t, other), emptyList(), emptyList(), emptyList(), emptyList(), lead = card(Target.Song(t))))
+            assertNull(t.title, r.lead)
+            assertEquals(t.title, Target.Song(other), r.top?.target)
+        }
+        // The artist the query names comes before the first song.
+        val named = Card("Guest", "", emptyList(), Target.Artist("UC2"), round = true)
+        val r = ContentFilter(explicit = true).search(SearchResults("guest", listOf(other), emptyList(), listOf(named), emptyList(), emptyList(), lead = card(Target.Song(explicit))))
+        assertEquals(named, r.top)
+    }
+
+    @Test
+    fun anArtistOrAlbumAsTopResultStays() {
+        val f = ContentFilter(explicit = true, videos = true, hidden = hidden)
+        for (lead in listOf(card(Target.Artist("UC1")), card(Target.Album("MPRE1"), listOf(hiddenLink)))) {
+            assertEquals(lead, f.search(SearchResults("q", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), lead = lead)).top)
+        }
+    }
+
+    @Test
+    fun aSearchWithEverythingLeftOutIsEmpty() {
+        val r = SearchResults("q", listOf(explicit), emptyList(), emptyList(), emptyList(), listOf(explicit), episodes = listOf(explicit), lead = card(Target.Song(explicit)))
+        assertFalse(r.isEmpty)
+        assertTrue(ContentFilter(explicit = true).search(r).isEmpty)
+        // With nothing hidden the top result stays.
+        assertSame(r, ContentFilter().search(r))
     }
 
     @Test

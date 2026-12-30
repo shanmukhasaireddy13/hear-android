@@ -106,7 +106,7 @@ class SourceList internal constructor(
      */
     suspend fun add(source: UserSource, back: WaitingSource? = null): Boolean {
         val was = back ?: _waiting.value.firstOrNull { it.fits(source) } ?: return change { it.with(source) }
-        return change(was) { it.with(source.copy(enabled = was.enabled, allowDownloads = was.allowDownloads), was.place) }
+        return change(was) { it.with(source.copy(enabled = was.enabled, allowDownloads = was.allowDownloads, quality = was.quality), was.place) }
     }
 
     /** Changes which sources are waited for, as [edit] says. */

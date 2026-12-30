@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -43,16 +44,17 @@ import io.github.grapedjuice.ytmrs.player.UploadState
 private const val SHOWN = 5
 
 /** What the Uploads chip has above its songs. It stays the same while only the progress moves. */
-internal data class UploadRows(val busy: Boolean, val failed: List<UploadItem>, val arriving: Int) {
-    constructor(list: UploadList, arrivals: Arrivals) : this(list.busy, list.failed, if (list.busy) 0 else arrivals.shown)
+internal data class UploadRows(val busy: Boolean, val failed: List<UploadItem>, val arriving: Int, val deletion: Deletion?) {
+    constructor(list: UploadList, arrivals: Arrivals, deletion: Deletion? = null) : this(list.busy, list.failed, if (list.busy) 0 else arrivals.shown, deletion)
 
     private val heading: Boolean get() = failed.size > 1
 
     /** How many items of the list they take. */
-    val size: Int get() = (if (busy) 1 else 0) + (if (heading) 1 else 0) + failed.size + (if (arriving > 0) 1 else 0)
+    val size: Int get() = (if (deletion != null) 1 else 0) + (if (busy) 1 else 0) + (if (heading) 1 else 0) + failed.size + (if (arriving > 0) 1 else 0)
 
-    /** Puts them in the list: what is on its way ([uploads]), what failed, and what is yet to show up. */
+    /** Puts them in the list: what is being deleted, what is on its way ([uploads]), what failed, and what is yet to show up. */
     fun addTo(scope: LazyListScope, lib: LibraryModel, uploads: State<UploadList>) {
+        if (deletion != null) scope.item(key = "up-gone") { DeletingCard(deletion) { lib.stopDeleting() } }
         if (busy) scope.item(key = "up-now") { UploadingCard(uploads, { lib.uploader.cancel(it) }, { lib.uploader.cancelAll() }) }
         if (heading) scope.item(key = "up-failed") { FailedHead { lib.uploader.clearFailed() } }
         scope.items(failed, key = { "up-f-" + it.id }) { FailedRow(it, { lib.uploader.retry(it.id) }, { lib.uploader.dismiss(it.id) }) }
@@ -61,6 +63,36 @@ internal data class UploadRows(val busy: Boolean, val failed: List<UploadItem>, 
 }
 
 private fun Modifier.card(): Modifier = padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth()
+
+@Composable
+internal fun DeletingCard(deletion: Deletion, onStop: () -> Unit) {
+    val done by deletion.done.collectAsState()
+    Column(Modifier.card().clip(Ytm.corners.panel(16)).background(Ytm.surface).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 14.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.deleting_of, (done + 1).coerceAtMost(deletion.total), deletion.total),
+                color = Ytm.text, style = tight(15.sp, lookWeight(FontWeight.Bold)), modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            Spacer(Modifier.width(8.dp))
+            PillButton(stringResource(R.string.delete_stop), onStop)
+        }
+        ProgressLine(done.toFloat() / deletion.total, stringResource(R.string.delete_progress), Modifier.padding(end = 4.dp))
+    }
+}
+
+/** How far something is, from 0 to 1; [label] says what to who only hears it. */
+@Composable
+private fun ProgressLine(done: Float, label: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Ytm.surface2)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(done, 0f..1f)
+            },
+    ) {
+        Box(Modifier.fillMaxWidth(done).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Ytm.accent))
+    }
+}
 
 @Composable
 internal fun UploadingCard(uploads: State<UploadList>, onCancel: (Long) -> Unit, onCancelAll: () -> Unit) {
@@ -99,18 +131,7 @@ private fun SendingRow(item: UploadItem, onCancel: () -> Unit) {
                     Text(stringResource(R.string.percent, (done * 100).toInt()), color = Ytm.dim, fontSize = 12.5.sp, maxLines = 1)
                 }
             }
-            if (done != null) {
-                val label = stringResource(R.string.upload_progress)
-                Box(
-                    Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Ytm.surface2)
-                        .semantics {
-                            contentDescription = label
-                            progressBarRangeInfo = ProgressBarRangeInfo(done, 0f..1f)
-                        },
-                ) {
-                    Box(Modifier.fillMaxWidth(done).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Ytm.accent))
-                }
-            }
+            if (done != null) ProgressLine(done, stringResource(R.string.upload_progress))
         }
         IconButton(Icons.Close, stringResource(R.string.upload_cancel_song, item.name), onCancel, size = 40.dp, iconSize = 18.dp)
     }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -29,7 +30,9 @@ import coil3.request.SuccessResult
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.Link
+import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -50,10 +53,17 @@ import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.LookStyle
 import io.github.grapedjuice.ytmrs.ui.RemoteLibrary
 import io.github.grapedjuice.ytmrs.ui.Route
+import io.github.grapedjuice.ytmrs.ui.Tab
+import io.github.grapedjuice.ytmrs.ui.Ui
 import io.github.grapedjuice.ytmrs.ui.rememberUi
 import io.github.grapedjuice.ytmrs.ui.uiFont
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -195,6 +205,8 @@ abstract class OfflineScreens {
         if (signedIn) failAll(R.string.error_offline)
         val offline = services.offline
         runBlocking { offline.index.loaded(); offline.lists.loaded(); offline.likedIds.loaded() }
+        // The Library picks the tab it opens on only once these are read too.
+        until("The phone's own lists were not read") { model.library.local.loaded.isCompleted && model.library.playlists.loaded.isCompleted }
         if (downloads) keep(*downloadedSongs.toTypedArray())
         if (playlists) {
             offline.lists.put(DownloadedList("PL2", SavedKind.Playlist, "Rainy Window", "Sam Example", art("rain"), listOf("Slow Ferry", "Paper Kite Parade"), complete = true))
@@ -351,6 +363,84 @@ class OfflineLibraryTest : OfflineScreens() {
         showsDownloads()
         screen.onNodeWithText("Attic Tape").assertExists()
         assertTrue(!there("Slow Ferry"))
+    }
+
+    /** The Library on its Uploads, as the tab that is open: the bar for picked songs shows only there. */
+    private fun uploads(): Ui {
+        model.library.view.setChip(LibChip.Uploads)
+        lateinit var ui: Ui
+        show {
+            ui = LocalUi.current
+            Library()
+        }
+        screen.runOnIdle { ui.nav.select(Tab.Library) }
+        settle()
+        return ui
+    }
+
+    /** Picks every song the chip shows. */
+    private fun selectAll() {
+        screen.onNodeWithContentDescription("Select songs").performClick()
+        settle()
+        screen.onNodeWithText("All").performClick()
+        settle()
+    }
+
+    @Test
+    fun severalUploadsAreDeletedAfterOneQuestion() {
+        app()
+        online(true)
+        flow<Load<List<Track>>?>(model.library, "_uploads").value = Load.Ready(listOf("Attic Tape", "Porch Demo").map { Track(it, it, uploadEntity = "entity-$it") })
+        val ui = uploads()
+        selectAll()
+        picture("uploads_selected")
+        screen.onNodeWithContentDescription("Remove").performClick()
+        settle()
+        assertEquals("2 songs are deleted from your YouTube Music uploads. This can't be undone.", ui.confirm?.body)
+        // Nothing goes before the answer.
+        screen.onNodeWithText("Attic Tape").assertExists()
+    }
+
+    /** The question answered with yes: one is refused, one goes with its download, and one that can't be deleted wasn't counted. */
+    @Test
+    fun theAnswerDeletesThePickedUploadsAndSaysWhatIsLeft() {
+        val services = YtmServices.get(ApplicationProvider.getApplicationContext())
+        until("The saved session was not read") { services.accountLoaded.isCompleted }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = request.body?.let { b -> Buffer().also { b.writeTo(it) }.readUtf8() }.orEmpty()
+            val page = """{"INNERTUBE_CONTEXT_GL":"US","VISITOR_DATA":"made-up","INNERTUBE_CLIENT_VERSION":"1.0"}"""
+            okhttp3.Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("made up")
+                .code(if ("entity-Porch Demo" in body) 404 else 200)
+                .body((if (request.url.encodedPath == "/") page else "{}").toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        field(services, "api").set(services, InnerTube(client).apply { account = Session(cookie = "SAPISID=made-up") })
+        app(downloads = false)
+        online(true)
+        val songs = listOf("Attic Tape", "Porch Demo").map { Track(it, it, uploadEntity = "entity-$it") }
+        keep(*songs.toTypedArray())
+        flow<Load<List<Track>>?>(model.library, "_uploads").value = Load.Ready(songs + Track("Slow Ferry", "Slow Ferry"))
+        val ui = uploads()
+        selectAll()
+        screen.onNodeWithContentDescription("Remove").performClick()
+        settle()
+        assertEquals("2 songs are deleted from your YouTube Music uploads. This can't be undone.", ui.confirm?.body)
+        screen.runOnIdle { ui.confirm!!.run() }
+        until("Nothing was said") { ui.toast != null }
+        settle()
+        assertEquals("1 of 2 songs weren't deleted", ui.toast?.text)
+        assertEquals(listOf("Porch Demo"), services.offline.index.entries.value.map { it.track.id })
+        assertTrue(!there("Attic Tape") && there("Porch Demo") && there("Slow Ferry"))
+    }
+
+    @Test
+    fun downloadedUploadsAreNotDeletedFromTheAccount() {
+        app()
+        keep(Track("Attic Tape", "Attic Tape", thumbs = art("attic"), uploadEntity = "made-up-entity"))
+        uploads()
+        selectAll()
+        screen.onNodeWithContentDescription("Download").assertExists()
+        screen.onNodeWithContentDescription("Remove").assertDoesNotExist()
     }
 
     @Test
@@ -587,6 +677,32 @@ class OfflineLibraryTest : OfflineScreens() {
         pick(LibChip.Playlists)
         screen.onNodeWithText(nothing).assertExists()
         assertTrue(!there(retry))
+    }
+
+    /** The Downloads playlist is on this tab from the first download on, and opens its page. */
+    @Test
+    fun theDownloadsPlaylist() {
+        app(playlists = false, likes = false)
+        library(LibChip.Playlists)
+        pick(LibChip.Playlists)
+        assertTrue("It says nothing is downloaded over the Downloads playlist", !there(nothing))
+        screen.onNodeWithText(string(R.string.offline_notice)).assertExists()
+        // On a network without internet nothing asks again by itself.
+        online(true)
+        failAll(R.string.error_offline)
+        settle()
+        screen.onNodeWithText(line).assertExists()
+        screen.onNodeWithText(retry).assertExists()
+        screen.onNodeWithText("Downloads").performClick()
+        assertEquals(Route.Downloads, model.nav.top.route)
+    }
+
+    @Test
+    fun noDownloadsPlaylistWithoutDownloads() {
+        app(signedIn = false, downloads = false)
+        library(LibChip.Playlists)
+        pick(LibChip.Playlists)
+        assertTrue(!there("Downloads"))
     }
 
     /** Liked songs is one of the lists on this tab, and two of its songs are on the phone. */

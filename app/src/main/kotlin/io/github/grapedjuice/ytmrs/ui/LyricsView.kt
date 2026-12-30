@@ -567,6 +567,21 @@ private fun BackToLinePill(follow: Follow, modifier: Modifier) {
                 else Modifier.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(radius = 18.dp, color = Ytm.shadow(0.35f), offset = DpOffset(0.dp, 6.dp)))
                     .heightIn(min = 40.dp).clip(shape).background(PText),
             )
+            // The screen-level tap handler consumes taps while bars are hidden. This pill gets
+            // the same Initial-pass event and handles that consumed tap before clickable can run.
+            .pointerInput(follow) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var moved = false
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                        if (change.pressed) continue
+                        if (!moved && change.isConsumed) follow.back()
+                        break
+                    }
+                }
+            }
             .clickable(press, indication = if (glass) null else LocalIndication.current, role = Role.Button, onClick = follow::back).padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

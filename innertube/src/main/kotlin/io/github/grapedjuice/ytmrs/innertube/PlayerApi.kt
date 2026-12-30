@@ -122,7 +122,7 @@ data class AudioStream(
     /** Bytes. */
     val size: Long,
     val durationMs: Long,
-    /** dB above YouTube's -14 LUFS target (positive = louder). */
+    /** dB over -14 LUFS (positive = louder), whichever client answered. */
     val loudnessDb: Float?,
     val mimeType: String,
     /** The User-Agent to fetch [url] with: the one of the client that gave it. */
@@ -344,12 +344,19 @@ class PlayerApi(private val api: InnerTube, private val clock: () -> Long = Syst
             return (0..bytes.size - ORIGINAL.size).any { i -> ORIGINAL.indices.all { bytes[i + it] == ORIGINAL[it] } }
         }
 
-        /** A format's loudness against YouTube's target, else the track's from `playerConfig.audioConfig`. */
+        /**
+         * A format's loudness in dB over -14 LUFS, else the track's from `playerConfig.audioConfig`.
+         * A format's `loudnessDb` is against the answering client's own target, -7 for some, so
+         * that target is added back.
+         */
         fun loudness(resp: JsonElement?, format: JsonElement?): Float? {
-            format["loudnessDb"].double?.let { return it.toFloat() }
             val a = resp["playerConfig"]["audioConfig"]
-            val track = a["trackAbsoluteLoudnessLkfs"].double ?: a["perceptualLoudnessDb"].double ?: return null
-            return (track - (a["loudnessTargetLkfs"].double ?: -14.0)).toFloat()
+            val lufs = format["trackAbsoluteLoudnessLkfs"].double
+                ?: format["loudnessDb"].double?.let { it + (a["loudnessTargetLkfs"].double ?: -14.0) }
+                ?: a["trackAbsoluteLoudnessLkfs"].double
+                ?: a["perceptualLoudnessDb"].double
+                ?: return null
+            return (lufs + 14.0).toFloat()
         }
 
         /** The URI of a master playlist's audio rendition in [group]; the one of [track] when the video has dubs. */

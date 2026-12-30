@@ -35,6 +35,10 @@
         <item quantity="one">%1$d song is taken off this phone. It still plays online.</item>
         <item quantity="other">%1$d songs are taken off this phone. They still play online.</item>
     </plurals>
+    <plurals name="remove_all_downloads_body">
+        <item quantity="one">Your only downloaded song is taken off this phone. It still plays online.</item>
+        <item quantity="other">All your downloads, %1$d songs, are taken off this phone. They still play online.</item>
+    </plurals>
 
     <!-- Adding songs to playlists. -->
     <plurals name="add_n_songs_title">

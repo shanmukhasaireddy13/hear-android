@@ -49,6 +49,18 @@ class PlaylistEditTest {
     }
 
     @Test
+    fun aCoverIsSetByTheUploadedPictureAndTakenOffWithoutOne() {
+        assertEquals(
+            json("""{"playlistId":"PLabc","actions":[{"action":"ACTION_SET_CUSTOM_THUMBNAIL","addedCustomThumbnail":{"imageKey":{"type":"PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL","name":"studio_square_thumbnail"},"playlistScottyEncryptedBlobId":"blob"}}]}"""),
+            PlaylistEdit.coverBody("VLPLabc", "blob"),
+        )
+        assertEquals(
+            json("""{"playlistId":"PLabc","actions":[{"action":"ACTION_REMOVE_CUSTOM_THUMBNAIL","deletedCustomThumbnail":{"type":"PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL","name":"studio_square_thumbnail"}}]}"""),
+            PlaylistEdit.coverBody("PLabc", null),
+        )
+    }
+
+    @Test
     fun editSetsTheNameAndDescriptionAndOnlyAskedForPrivacy() {
         val plain = PlaylistEdit.editBody("PLabc", "Road trip", "Songs for the car", null).actions()
         assertEquals(listOf("ACTION_SET_PLAYLIST_NAME", "ACTION_SET_PLAYLIST_DESCRIPTION"), plain.map { it["action"].str })

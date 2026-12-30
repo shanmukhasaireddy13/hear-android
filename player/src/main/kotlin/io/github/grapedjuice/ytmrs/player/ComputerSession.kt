@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Handler
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
@@ -114,6 +115,8 @@ internal class ComputerSession(
     /** Since when the computer has been loading, or null. */
     private var loadingSince: Long? = null
     private val stall = Runnable { refresh() }
+
+    private val pauses = OutsidePauses(SystemClock::elapsedRealtime)
 
     private val audio: OtherAudio = OtherAudio(service, main, ownPlays = ::ownPlays) { refresh() }
     private var following: Job? = null
@@ -236,6 +239,9 @@ internal class ComputerSession(
         front = now.front
         if (ownPlays()) blank = false
         val chosen = now.chosen
+        // By its own word, not by what a button here has guessed.
+        val said = chosen?.remote?.playing?.said
+        pauses.tell(picked, chosen?.on == true && said?.playing == true && !said.loading)
         val state = RemotePlayer.stateOf(chosen)
         val stalled = stalled(state.computer?.connected == true && state.buffering)
         val next = if (showsComputer(chosen != null, services.jam.active, ownPlays(), dismissed)) {
@@ -345,9 +351,11 @@ internal class ComputerSession(
     /** [intent]'s button, done on [to]: this card's player, or the phone's. */
     private fun button(intent: Intent, to: Player): Boolean {
         if (intent.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) return false
-        val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+        val key = keyOf(intent) ?: return false
         val press = computerPress(key.keyCode) ?: return false
         if (key.action != KeyEvent.ACTION_DOWN || key.repeatCount > 0) return true
+        // Dropped, it is still taken, and nothing else changes.
+        if (to === player && drops(key)) return true
         val first = pressed
         main.removeCallbacks(toggle)
         when (press) {
@@ -379,7 +387,25 @@ internal class ComputerSession(
         return true
     }
 
+    private fun keyOf(intent: Intent): KeyEvent? = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+
+    /**
+     * [key], a button from outside the app that is meant for the computer, is a Pause or Stop that
+     * is not to go on there ([OutsidePauses]). The notification's own buttons never send either.
+     */
+    private fun drops(key: KeyEvent): Boolean {
+        if (key.action != KeyEvent.ACTION_DOWN || key.repeatCount > 0) return false
+        val press = computerPress(key.keyCode)
+        if (press != ComputerPress.Pause && press != ComputerPress.Stop) return false
+        val passes = pauses.passes()
+        val sounded = pauses.sounded()?.let { "sounding for $it ms" } ?: "not sounding yet"
+        Log.i(TAG, "link: ${if (passes) "passed on" else "dropped"} an outside pause, key ${key.keyCode}, $sounded")
+        return !passes
+    }
+
     private companion object {
+        const val TAG = "aeri"
+
         /** How long a song loads before the card says so. */
         const val STALL_MS = 1_000L
     }
@@ -394,14 +420,17 @@ internal class ComputerSession(
         /**
          * The card swiped away is only put away: the computer plays on. While the card is not
          * shown this player takes nothing, so a button that comes here does what it would do at
-         * the phone's session.
+         * the phone's session. While it is shown, a button does what the card does, but for a
+         * Pause or Stop that comes too soon ([drops]).
          */
         override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
             if (intent.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) {
                 dismiss()
                 return true
             }
-            return !shown && button(intent, phone() ?: return false)
+            if (!shown) return button(intent, phone() ?: return false)
+            // Left to Media3, a button goes to [pause] as the card's own do: it is dropped here or not at all.
+            return drops(keyOf(intent) ?: return false)
         }
     }
 }

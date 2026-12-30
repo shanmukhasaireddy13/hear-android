@@ -75,11 +75,11 @@ class BackupStoreTest {
     private fun play(id: String, at: Long) = Play(song(id), startedMs = at, utcOffsetMin = 60, heardMs = 60_000, lengthMs = 200_000, ended = PlayEnd.Done)
     private fun json(vararg ids: String) = TrackJson.write(TrackJson.encodeList(ids.map(::song)))
 
-    private val open = UserSource("https://music.example", "Open", "a.open", enabled = true)
+    private val open = UserSource("https://music.example", "Open", "a.open", enabled = true, quality = "high")
 
     /** [open] as a backup brings it: with no id of its own making. */
     private val openBack = open.copy(id = "music.example")
-    private val secret = UserSource("https://box.example/s3cr3t-t0ken", "Box", "b.box", enabled = true, allowDownloads = true)
+    private val secret = UserSource("https://box.example/s3cr3t-t0ken", "Box", "b.box", enabled = true, allowDownloads = true, quality = "low")
 
     private fun full(): Phone = Phone(
         tmp.newFolder(),
@@ -249,7 +249,7 @@ class BackupStoreTest {
         val long = "0f8e7d6c5b4a39281706f5e4d3c2b1a0"
         val sources = listOf(
             UserSource("https://box.example/$key", "Box of $key", "box-$key"),
-            UserSource("https://two.example/?token=$key", "Two ($key)", "two"),
+            UserSource("https://two.example/?token=$key", "Two ($key)", "two", quality = "flac-$key"),
             UserSource("https://me:pass@three.example", "Three pass", "three"),
             // Its address has nothing to hide, but what the source made of itself does.
             UserSource("https://four.example", "Four $long", "four.$long"),
@@ -276,7 +276,7 @@ class BackupStoreTest {
     fun aSourceWithoutItsAddressWaitsForItWithItsSettings() {
         val off = UserSource("https://off.example/t0ken-1", "Off", "off", enabled = false)
         val old = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(listOf(off, open, secret))))
-        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 2)
+        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 2, quality = "low")
         val new = empty()
         restore(zip(old), new)
         assertEquals(listOf(WaitingSource("Off", "off.example", enabled = false, allowDownloads = false, place = 0), box), waiting(new))
@@ -307,6 +307,24 @@ class BackupStoreTest {
         restore(bytes, here)
         assertEquals(listOf(one), UserSource.read(here.secrets.all["sources"]!!))
         assertEquals(listOf(false to 1), waiting(here).map { it.enabled to it.place })
+    }
+
+    @Test
+    fun theQualityPickedHereStaysWhereTheBackupHasNone() {
+        fun phone(vararg list: UserSource) = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(list.toList())))
+        fun picks(p: Phone) = UserSource.read(p.secrets.all["sources"]!!).map { it.url to it.quality }
+        // One comes with its address, the other is known by its name. What the first had looks like a key, and the second had none.
+        val bytes = zip(phone(open.copy(quality = "flac_24bit_96khz"), secret.copy(quality = null)))
+        assertTrue(TrackJson.read(texts(bytes).getValue("sources.json")).items.none { "quality" in (it as JsonObject) })
+        val here = phone(open.copy(quality = "mine"), secret.copy(quality = "low"))
+        restore(bytes, here)
+        assertEquals(listOf(open.url to "mine", secret.url to "low"), picks(here))
+        // One in the backup wins.
+        restore(zip(phone(open.copy(quality = "high"), secret.copy(quality = "best"))), here)
+        assertEquals(listOf(open.url to "high", secret.url to "best"), picks(here))
+        // The same with the addresses from the sign-ins.
+        restore(zip(phone(open.copy(quality = null), secret.copy(quality = "low")), signIns = true), here)
+        assertEquals(listOf(open.url to "high", secret.url to "low"), picks(here))
     }
 
     @Test
@@ -476,6 +494,17 @@ class BackupStoreTest {
         assertEquals(mapOf<String, Any>("tempo" to true, "later" to 9), new.settings.files["playback"])
         assertEquals(emptyMap(), new.settings.files["look"])
         assertEquals(mapOf<String, Any>("effects" to 1), new.settings.files["motion"])
+    }
+
+    @Test
+    fun animatedCoversComeBackAsSwitchesOnly() {
+        fun look(json: String): Map<String, Any>? {
+            val new = empty()
+            restore(made("backup.json" to """{"app":"aeri-android","format":1,"parts":["settings/look.json"]}""", "settings/look.json" to json), new)
+            return new.settings.files["look"]
+        }
+        assertEquals(emptyMap(), look("""{"animated_covers":{"text":"on"},"animated_covers_wifi":{"int":0}}"""))
+        assertEquals(mapOf<String, Any>("animated_covers" to true, "animated_covers_wifi" to false), look("""{"animated_covers":{"bool":true},"animated_covers_wifi":{"bool":false}}"""))
     }
 
     @Test

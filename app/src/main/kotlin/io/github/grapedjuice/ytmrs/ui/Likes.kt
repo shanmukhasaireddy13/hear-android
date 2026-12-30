@@ -13,10 +13,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,13 +42,21 @@ class Likes private constructor(context: Context) : AppLibrary {
     val onAccount = MutableStateFlow<Set<String>>(emptySet())
     val dislikedOnAccount = MutableStateFlow<Set<String>>(emptySet())
 
-    private val _taken = MutableSharedFlow<Pair<Track, Boolean>>(extraBufferCapacity = 16)
+    private data class Taken(val track: Track, val on: Boolean, val epoch: Int)
+    private val _taken = MutableSharedFlow<Taken>(extraBufferCapacity = 16)
 
     /** Each like the account has taken (true) or taken back. */
-    val taken: SharedFlow<Pair<Track, Boolean>> = _taken.asSharedFlow()
+    val taken: Flow<Pair<Track, Boolean>> = _taken.filter { it.epoch == account.value }.map { it.track to it.on }
 
-    /** Songs asked about already, or liked and unliked here: not looked up. */
-    private val settled = HashSet<String>()
+    /** A lookup prevents another lookup, but only an edit takes precedence over a list page. */
+    private val lookedUp = HashSet<String>()
+    private val edited = HashSet<String>()
+
+    // Writes run in order, but the next tap can arrive before the first answer. Keep the
+    // last confirmed state separate from what the latest tap shows until all answers arrive.
+    private enum class Rating { Like, Dislike, None }
+    private class Pending(var confirmed: Rating, var count: Int = 0)
+    private val pending = mutableMapOf<String, Pending>()
 
     /** The account's whole Liked list has been read, so what is not in it is not liked. */
     private var listed = false
@@ -64,7 +71,22 @@ class Likes private constructor(context: Context) : AppLibrary {
         scope.launch {
             services.accountLoaded.await()
             account.value++
+            readDislikes()
         }
+    }
+
+    /** The account's dislikes made here before, from the phone. */
+    private suspend fun readDislikes() {
+        val asked = account.value
+        val kept = services.offline.dislikedIds
+        kept.loaded()
+        if (account.value == asked && signedIn) dislikedOnAccount.update { now -> now + kept.ids.value.filter { it !in edited && it !in pending && it !in onAccount.value } }
+    }
+
+    /** The account says [ids] are liked: a dislike made here was taken back somewhere else. */
+    private fun notDisliked(ids: List<String>) {
+        dislikedOnAccount.update { it - ids.toSet() }
+        services.offline.dislikedIds.remove(ids.toSet())
     }
 
     private val signedIn: Boolean get() = services.api.account != null
@@ -110,28 +132,7 @@ class Likes private constructor(context: Context) : AppLibrary {
     }
 
     private fun setOnAccount(t: Track, on: Boolean, onError: (Int) -> Unit) {
-        val wasDisliked = t.id in dislikedOnAccount.value
-        settled += t.id
-        set(t.id, on)
-        if (on) dislikedOnAccount.update { it - t.id }
-        val asked = account.value
-        scope.launch {
-            try {
-                writing.withLock { withContext(Dispatchers.IO) { services.api.setLike(t.id, on) } }
-                // Another account's by now: it has its own likes.
-                if (account.value != asked) return@launch
-                _taken.tryEmit(t to on)
-                services.offline.likedIds.put(t.id, on)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (account.value == asked) {
-                    set(t.id, !on)
-                    if (wasDisliked) dislikedOnAccount.update { it + t.id }
-                }
-                onError(AppModel.messageFor(e))
-            }
-        }
+        rate(t, if (on) Rating.Like else Rating.None, onError) {}
     }
 
     override fun isDisliked(id: String): Boolean = id in (if (signedIn) dislikedOnAccount.value else local.disliked.value)
@@ -151,31 +152,60 @@ class Likes private constructor(context: Context) : AppLibrary {
 
     /** Dislikes [t] on the account, or takes that back. [onError] hears that it refused, and all is as before. */
     fun dislikeOnAccount(t: Track, on: Boolean, onError: (Int) -> Unit, saved: () -> Unit) {
-        val wasLiked = t.id in onAccount.value
-        val wasDisliked = t.id in dislikedOnAccount.value
-        settled += t.id
-        if (on) set(t.id, false)
-        dislikedOnAccount.update { if (on) it + t.id else it - t.id }
+        rate(t, if (on) Rating.Dislike else Rating.None, onError, saved)
+    }
+
+    private fun show(id: String, rating: Rating) {
+        set(id, rating == Rating.Like)
+        dislikedOnAccount.update { if (rating == Rating.Dislike) it + id else it - id }
+    }
+
+    private fun rate(t: Track, rating: Rating, onError: (Int) -> Unit, saved: () -> Unit) {
+        val id = t.id
         val asked = account.value
+        val writes = pending.getOrPut(id) {
+            Pending(when (id) {
+                in onAccount.value -> Rating.Like
+                in dislikedOnAccount.value -> Rating.Dislike
+                else -> Rating.None
+            })
+        }
+        writes.count++
+        show(id, rating)
         scope.launch {
-            try {
-                writing.withLock { withContext(Dispatchers.IO) { if (on) services.api.dislike(t.id) else services.api.setLike(t.id, false) } }
-                if ((on || wasLiked) && account.value == asked) services.offline.likedIds.put(t.id, false)
-                saved()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (account.value == asked) {
-                    set(t.id, wasLiked)
-                    dislikedOnAccount.update { if (wasDisliked) it + t.id else it - t.id }
+            writing.withLock {
+                if (account.value != asked) return@launch
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (rating == Rating.Dislike) services.api.dislike(id)
+                        else services.api.setLike(id, rating == Rating.Like)
+                    }
+                    if (account.value != asked) return@launch
+                    writes.confirmed = rating
+                    edited += id
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (account.value == asked) onError(AppModel.messageFor(e))
+                    return@launch
+                } finally {
+                    if (account.value == asked && --writes.count == 0) {
+                        pending.remove(id)
+                        show(id, writes.confirmed)
+                    }
                 }
-                onError(AppModel.messageFor(e))
+                val liked = rating == Rating.Like
+                _taken.emit(Taken(t, liked, asked))
+                if (account.value != asked) return@launch
+                services.offline.likedIds.put(id, liked)
+                services.offline.dislikedIds.put(id, rating == Rating.Dislike)
+                saved()
             }
         }
     }
 
     override fun lookUpLike(id: String) {
-        if (!signedIn || listed || id in settled || id in onAccount.value) return
+        if (!signedIn || listed || id in edited || id in pending || id in lookedUp || id in onAccount.value) return
         scope.launch { ask(id) }
     }
 
@@ -189,29 +219,51 @@ class Likes private constructor(context: Context) : AppLibrary {
             null
         }
         // Liked or unliked here meanwhile, or another account's by now: that stands.
-        if (liked == null || id in settled || account.value != asked) return
-        settled += id
-        if (liked) set(id, true)
+        if (liked == null || id in edited || id in pending || id in lookedUp || account.value != asked) return
+        lookedUp += id
+        if (liked) {
+            set(id, true)
+            notDisliked(listOf(id))
+        }
+    }
+
+    /** Positive evidence only. A like or unlike made here meanwhile takes precedence. */
+    fun accountPage(ids: List<String>) {
+        val present = ids.filter { id ->
+            if (id in edited) return@filter false
+            // A page received during a failed write is still evidence for rollback.
+            val writes = pending[id]
+            if (writes != null) writes.confirmed = Rating.Like
+            writes == null
+        }
+        onAccount.update { it + present }
+        notDisliked(present)
     }
 
     /** The account's Liked list was read: [ids]. */
     fun accountLists(ids: List<String>) {
-        onAccount.update { it + ids }
+        accountPage(ids)
         listed = true
         services.offline.likedIds.set(ids)
     }
 
     /**
      * Signed in, out, or to another channel: its likes are others. With [sameAccount] (the saved
-     * session was only read late) the ones kept for offline are still its own.
+     * session was only read late) the ones kept on the phone are still its own.
      */
     fun accountChanged(sameAccount: Boolean = false) {
-        settled.clear()
+        lookedUp.clear()
+        edited.clear()
+        pending.clear()
         listed = false
         onAccount.value = emptySet()
         dislikedOnAccount.value = emptySet()
-        if (!sameAccount) services.offline.likedIds.clear()
+        if (!sameAccount) {
+            services.offline.likedIds.clear()
+            services.offline.dislikedIds.clear()
+        }
         account.value++
+        if (sameAccount) scope.launch { readDislikes() }
     }
 
     private fun set(id: String, liked: Boolean) = onAccount.update { if (liked) it + id else it - id }

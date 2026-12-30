@@ -17,4 +17,17 @@
     <!-- All kinds of results rather than one. -->
     <string name="look_everywhere">Everything</string>
     <string name="your_library">Your library</string>
+
+    <!-- The results: the words they are for, "Show all" said with its heading, and listeners' playlists. -->
+    <string name="showing_results_for">Showing results for “%1$s”</string>
+    <string name="did_you_mean_words">Did you mean “%1$s”?</string>
+    <string name="show_all_of">Show all: %1$s</string>
+    <string name="community_playlists">Community playlists</string>
+
+    <!-- Where a search looks (Library and Uploads beside it), a search there that found nothing, and past searches among the suggestions. -->
+    <string name="search_tab_music">YT Music</string>
+    <string name="no_results_in_library">No results for “%1$s” in your library</string>
+    <string name="no_results_in_uploads">No results for “%1$s” in your uploads</string>
+    <string name="remove_past_search">Remove “%1$s” from your search history</string>
+    <string name="past_search_not_removed">Couldn\'t remove it from your search history</string>
 </resources>

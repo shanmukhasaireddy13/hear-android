@@ -94,6 +94,24 @@ class LyricsCacheFilesTest {
     }
 
     @Test
+    fun `lyrics a source is missing from can be shown, and are asked for again`() {
+        val part = of(LyricsProvider.LrclibSynced).copy(incomplete = true)
+        cache().putPart("song", part)
+        assertNull(cache().get("song"))
+        assertEquals(part, cache().older("song"))
+        // Less doesn't take the place of more, nor anything that of the whole.
+        cache().putPart("song", LyricsSet(incomplete = true))
+        assertEquals(part, cache().older("song"))
+        val more = of(LyricsProvider.LrclibSynced, LyricsProvider.LrclibPlain).copy(incomplete = true)
+        cache().putPart("song", more)
+        cache().putPart("song", part)
+        assertEquals(more, cache().older("song"))
+        cache().put("song", set("whole"))
+        cache().putPart("song", more)
+        assertEquals(set("whole"), cache().get("song"))
+    }
+
+    @Test
     fun `lyrics picked by hand or read from a file last over a new version`() {
         val file = LyricsSet(of(LyricsProvider.LocalSynced).sources, chosen = true)
         val pick = LyricsSet(of(LyricsProvider.LrclibPlain).sources, chosen = true)

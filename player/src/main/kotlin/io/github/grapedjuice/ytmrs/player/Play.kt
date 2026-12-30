@@ -142,6 +142,7 @@ object PlayJson {
         p.song.thumbs.firstOrNull()?.let { put("art", it.url) }
         if (p.song.explicit) put("explicit", true)
         if (p.song.video) put("video", true)
+        if (p.song.musicVideo) put("music_video", true)
         p.song.uploadEntity?.let { put("upload", it) }
         put("heard_ms", p.heardMs)
         p.lengthMs?.let { put("length_ms", it) }
@@ -170,6 +171,7 @@ object PlayJson {
                 duration = length?.let { (it / 1000).toInt() },
                 thumbs = listOfNotNull(v["art"].str?.let { Thumb(it, ART, ART) }),
                 video = v["video"].bool ?: false,
+                musicVideo = v["music_video"].bool ?: false,
                 explicit = v["explicit"].bool ?: false,
                 uploadEntity = v["upload"].str,
             ),

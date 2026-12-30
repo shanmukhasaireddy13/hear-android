@@ -12,6 +12,7 @@ import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.scrobble.Credentials
 import io.github.grapedjuice.ytmrs.innertube.sources.SourceClient
 import io.github.grapedjuice.ytmrs.innertube.sources.SourceFinder
+import io.github.grapedjuice.ytmrs.innertube.sources.SourceQuality
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.player.AudioProviders
 import io.github.grapedjuice.ytmrs.player.BackupParts
@@ -70,6 +71,9 @@ class Sources internal constructor(
 
     /** Asks a source of the list the same. One that answers is asked for songs again at once, if it was left out for a while. */
     suspend fun test(source: UserSource) = finder.test(source)
+
+    /** The qualities [source] has to pick from. Empty when it says of none, or doesn't answer. */
+    suspend fun qualities(source: UserSource): List<SourceQuality> = finder.qualities(source)
 
     internal fun prefetch(track: Track) = provider.prefetch(track)
 

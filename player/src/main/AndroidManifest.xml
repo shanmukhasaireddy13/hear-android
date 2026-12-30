@@ -16,11 +16,15 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
-    <!-- The car and the Assistant: Android hides other apps from this one, and one that can't be looked up is not trusted to control playback (ControllerAccess). -->
+    <!-- The car, the Assistant, and apps that can be given notification access, such as KDE Connect: Android hides
+         other apps from this one, and one that can't be looked up is not trusted to control playback (ControllerAccess). -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.carassistant" />
+        <intent>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent>
     </queries>
 
     <application>

@@ -24,6 +24,8 @@ private const val EXTRA_MUSIC_VIDEO = "aeri.musicVideo"
 private const val EXTRA_LISTED = "aeri.listed"
 private const val EXTRA_UPLOAD = "aeri.upload"
 private const val EXTRA_MIXED = "aeri.mixed"
+private const val EXTRA_START = "aeri.start"
+private const val EXTRA_REST = "aeri.rest"
 
 /**
  * Why a song is in the queue: the list that was played ([Context]), added by the person with
@@ -85,6 +87,23 @@ val MediaItem.mixed: Boolean
 /** The same item, marked as mixed in by Smart shuffle (or not). */
 fun MediaItem.withMixed(mixed: Boolean): MediaItem {
     val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply { if (mixed) putBoolean(EXTRA_MIXED, true) else remove(EXTRA_MIXED) }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
+/** The number of the start ([PlayerController.started]) that put this item in the queue, -1 for one put in another way. */
+val MediaItem.startedBy: Int
+    get() = mediaMetadata.extras?.getInt(EXTRA_START, -1) ?: -1
+
+/** Which [PlayerController.addRest] brought the item in, 0 for none. */
+val MediaItem.restBatch: Int
+    get() = mediaMetadata.extras?.getInt(EXTRA_REST) ?: 0
+
+/** The same item, marked as put in by the start numbered [started], in the batch [rest] when it came later. */
+fun MediaItem.withStart(started: Int, rest: Int = 0): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
+        putInt(EXTRA_START, started)
+        if (rest != 0) putInt(EXTRA_REST, rest)
+    }
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 

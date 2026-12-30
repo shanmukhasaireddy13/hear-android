@@ -67,6 +67,14 @@ class Updates private constructor(context: Context, val version: String) {
     /** Android's own window to confirm the install, for the activity to open ([confirmOpened]). */
     val confirm: StateFlow<Intent?> = _confirm.asStateFlow()
 
+    private val _downloads = MutableStateFlow<Long?>(null)
+
+    /** How many times the app has been downloaded; null until [countDownloads] has found out. */
+    val downloads: StateFlow<Long?> = _downloads.asStateFlow()
+
+    /** The count under way. */
+    private var counting: Job? = null
+
     /** Settings › Updates is on screen: what happens is seen there, so there is no notification. */
     @Volatile var watching = false
 
@@ -141,6 +149,20 @@ class Updates private constructor(context: Context, val version: String) {
             // What was found doesn't say which channel offers it.
             if (_state.value.update != null) drop()
             check()
+        }
+    }
+
+    /** Counts the downloads, once while the app runs; after a failure the next call tries again. */
+    fun countDownloads() {
+        if (_downloads.value != null || counting?.isActive == true) return
+        counting = scope.launch {
+            try {
+                _downloads.value = UpdateCheck.downloads(http, version)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "the download count failed: ${e.javaClass.simpleName}")
+            }
         }
     }
 

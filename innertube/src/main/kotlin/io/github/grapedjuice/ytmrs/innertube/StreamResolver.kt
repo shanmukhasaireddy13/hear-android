@@ -66,7 +66,7 @@ sealed interface Resolved {
         val bitrate: Int? = null,
         /** Bytes. */
         val size: Long? = null,
-        /** dB above YouTube's target, as in [AudioStream.loudnessDb]; null plays it as loud as it is. */
+        /** dB over -14 LUFS, as in [AudioStream.loudnessDb]; null plays it as loud as it is. */
         val loudnessDb: Float? = null,
         /** When [url] stops working (ms since 1970), if that is known: it is not used from then on. */
         val expiresAt: Long? = null,

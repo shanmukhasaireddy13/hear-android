@@ -54,6 +54,7 @@ import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Charts
 import io.github.grapedjuice.ytmrs.innertube.MoodGroup
+import io.github.grapedjuice.ytmrs.innertube.SearchScope
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 
@@ -97,6 +98,24 @@ fun rememberBrowse(model: AppModel): Browse {
     return browse
 }
 
+/** Where the search looks, over the chips: all of YouTube Music, or the account's library or uploads. */
+@Composable
+internal fun SearchTabsRow(selected: SearchScope, onPick: (SearchScope) -> Unit) {
+    LazyRow(
+        // The chips under them are tapped a little above where they are drawn, as these are below: room for both.
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(SearchScope.entries) { s -> FilterChip(stringResource(s.label()), s == selected) { onPick(s) } }
+    }
+}
+
+internal fun SearchScope.label(): Int = when (this) {
+    SearchScope.Everywhere -> R.string.search_tab_music
+    SearchScope.Library -> R.string.nav_library
+    SearchScope.Uploads -> R.string.lib_uploads
+}
+
 /** The chips over the results: All, then one kind each. */
 @Composable
 fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter) -> Unit) {
@@ -115,17 +134,17 @@ fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter
             // Drawn 36 tall, tapped in 48 ([minTouchTarget]); the press shows on the drawn chip only.
             val press = remember { MutableInteractionSource() }
             Box(
-                Modifier.height(36.dp).minTouchTarget().clickable(interactionSource = press, indication = null) { onPick(f) },
+                Modifier.minTouchTarget().clickable(interactionSource = press, indication = null) { onPick(f) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.height(36.dp).clip(CircleShape)
+                    Modifier.heightIn(min = 36.dp).clip(CircleShape)
                         .tokenBackground(theme) { if (on) it.chipSelBg else it.chipBg }
                         .indication(press, LocalIndication.current)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(f.label()), color = if (on) Ytm.chipSelFg else Ytm.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(f.label()), color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, FontWeight.Bold))
                 }
             }
         }
@@ -138,21 +157,21 @@ fun FilterChips(selected: SearchFilter, podcasts: Boolean, onPick: (SearchFilter
             // Drawn 36 tall, tapped in 48 ([minTouchTarget]); the press shows on the drawn chip only.
             val press = remember { MutableInteractionSource() }
             Box(
-                Modifier.height(36.dp).minTouchTarget()
+                Modifier.minTouchTarget()
                     .toggleable(on, interactionSource = press, indication = null, role = Role.Switch) { onPick(if (it) SearchFilter.Videos else SearchFilter.All) },
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
-                    Modifier.height(36.dp)
+                    Modifier.heightIn(min = 36.dp)
                         .chipBox(on, press, Modifier.clip(CircleShape).tokenBackground(theme) { if (on) it.chipSelBg else it.chipBg }.indication(press, LocalIndication.current))
-                        .padding(start = if (on) 12.dp else 16.dp, end = 16.dp),
+                        .padding(start = if (on) 12.dp else 16.dp, top = 4.dp, end = 16.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (on) {
                         Icon(Icons.Check, contentDescription = null, tint = Ytm.chipSelFg, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(stringResource(R.string.videos), color = if (on) Ytm.chipSelFg else Ytm.text, fontSize = 13.5.sp, fontWeight = lookWeight(FontWeight.Bold))
+                    Text(stringResource(R.string.videos), color = if (on) Ytm.chipSelFg else Ytm.text, style = tight(13.5.sp, lookWeight(FontWeight.Bold)))
                 }
             }
         }

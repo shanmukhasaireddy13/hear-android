@@ -30,6 +30,7 @@ internal fun PageContent(e: Entry, model: AppModel, player: PlayerController, st
         is Route.Cards -> CardsPage(r)
         Route.Charts -> ChartsPage(model)
         Route.Liked -> LikedPage(e, model)
+        Route.Downloads -> DownloadsPage(e, model)
         Route.History -> HistoryPage(model)
         Route.Stats -> StatsPage(model)
         Route.Forgotten -> ForgottenPage(e, model)

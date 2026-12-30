@@ -1,5 +1,9 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
@@ -26,6 +30,31 @@ internal class CoverColorCache(private val most: Int) {
 
 /** The colors worked out since the app started, so a screen that opens has a known cover's in its first frame. */
 internal val coverColors = CoverColorCache(32)
+
+/** The first frame of [clip], small, and its colors. The same clip's is the same frame. */
+internal class ClipFrame(val clip: ShownClip, val picture: Bitmap, val colors: CoverColors) {
+    override fun equals(other: Any?): Boolean = other is ClipFrame && other.clip == clip
+
+    override fun hashCode(): Int = clip.hashCode()
+}
+
+/**
+ * The moving cover whose first frame gives the app its colors in the place of the still cover's, for as long as it is
+ * there. One for all the app's screens, so the sideways lyrics have the same colors. For the main thread.
+ */
+internal object ClipColors {
+    var frame: ClipFrame? by mutableStateOf(null)
+        private set
+
+    fun show(frame: ClipFrame) {
+        this.frame = frame
+    }
+
+    /** Back to the still cover's, when it is [clip] that gives them. */
+    fun drop(clip: ShownClip) {
+        if (frame?.clip == clip) frame = null
+    }
+}
 
 /** The cover that played last and its colors, as kept on the disk for the next start. */
 internal data class LastCover(val cover: String, val colors: CoverColors) {

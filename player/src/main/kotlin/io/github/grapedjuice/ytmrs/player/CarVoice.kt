@@ -3,9 +3,13 @@ package io.github.grapedjuice.ytmrs.player
 import android.content.Context
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.SearchLead
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a press or a request plays: [tracks] from the one at [index], or with [radio] that one and its radio. */
 internal class CarFound(
@@ -64,7 +68,7 @@ internal class CarVoice(private val context: Context, private val services: YtmS
         } catch (_: Exception) {
             emptyList()
         }
-        val lists = library.phonePlaylists().map { it.name to CarIds.list(CarIds.LOCAL, it.id) } + account.mapNotNull { c -> nodeOf(c)?.let { c.title to it } }
+        val lists = library.phonePlaylists().map { it.name to CarIds.list(CarIds.LOCAL, it.id) } + account.mapNotNull { c -> nodeOf(c.target)?.let { c.title to it } }
         val at = lists.indexOfFirst { SpokenNames.same(it.first, name) }.takeIf { it >= 0 }
             // Only asked for as a playlist may it be written another way: any words may be a song's.
             ?: if (r.focus == VoiceFocus.Playlist) r.best(lists.map { VoiceChoice(VoiceFocus.Playlist, it.first) }) else null
@@ -72,37 +76,102 @@ internal class CarVoice(private val context: Context, private val services: YtmS
     }
 
     private suspend fun online(r: VoiceRequest): CarFound? = when (r.focus) {
-        VoiceFocus.Song -> song(r, services.api.searchSongs(r.query).tracks.filter { library.limits.allows(it) })
-        VoiceFocus.Artist -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Artists), VoiceFocus.Artist)
-        VoiceFocus.Album -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Albums), VoiceFocus.Album)
-        VoiceFocus.Playlist -> card(r, services.api.searchCards(r.query, InnerTube.Filter.Playlists), VoiceFocus.Playlist)
-        VoiceFocus.Any -> {
-            val all = library.search(r.query)
-            // An artist's name alone means the artist, so they come first among equals.
-            val cards = all.artists.take(3).map { it to choice(it, VoiceFocus.Artist) }
-            val more = all.albums.take(5).map { it to choice(it, VoiceFocus.Album) } + all.playlists.take(3).map { it to choice(it, VoiceFocus.Playlist) }
-            val tracks = all.songs.filter { library.limits.allows(it) }
-            val songs = tracks.map { choice(it) }
-            val best = r.best(cards.map { it.second } + songs + more.map { it.second })
-            when {
-                best == null -> tracks.firstOrNull()?.let { CarFound.withRadio(it) }
-                best < cards.size -> open(cards[best].first)
-                best < cards.size + songs.size -> CarFound.withRadio(tracks[best - cards.size])
-                else -> open(more[best - cards.size - songs.size].first)
-            }
-        }
+        VoiceFocus.Song -> song(r)
+        VoiceFocus.Artist -> card(r, InnerTube.Filter.Artists, VoiceFocus.Artist)
+        VoiceFocus.Album -> card(r, InnerTube.Filter.Albums, VoiceFocus.Album)
+        VoiceFocus.Playlist -> card(r, InnerTube.Filter.Playlists, VoiceFocus.Playlist)
+        VoiceFocus.Any -> any(r)
     }
 
-    /** The song that was meant, else the first one found. */
-    private fun song(r: VoiceRequest, found: List<Track>): CarFound? = (r.best(found.map { choice(it) })?.let { found[it] } ?: found.firstOrNull())?.let { CarFound.withRadio(it) }
+    /**
+     * YouTube Music's own answer to [query] (null when it can't be had) and what [ask] finds, asked for at the same
+     * time. Either may fail by itself. Once [ask] has found something, the other is waited for only [MORE_MS] longer.
+     */
+    private suspend fun <T> together(query: String, ask: suspend () -> List<T>): Pair<SearchLead?, Result<List<T>>> = supervisorScope {
+        val lead = async { attempt { services.api.searchLead(query) }.getOrNull() }
+        val found = attempt { ask() }
+        val answer = if (found.getOrNull().isNullOrEmpty()) lead.await() else withTimeoutOrNull(MORE_MS) { lead.await() }
+        lead.cancel()
+        answer to found
+    }
 
-    private suspend fun card(r: VoiceRequest, found: List<Card>, kind: VoiceFocus): CarFound? =
-        (r.best(found.map { choice(it, kind) })?.let { found[it] } ?: found.firstOrNull())?.let { open(it) }
+    private suspend fun <T> attempt(ask: suspend () -> T): Result<T> = try {
+        Result.success(ask())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
-    private suspend fun open(c: Card): CarFound? = nodeOf(c)?.let { library.whole(it) }?.takeIf { it.tracks.isNotEmpty() }
+    /** The song that was meant, else the Top result or the first one found. */
+    private suspend fun song(r: VoiceRequest): CarFound? {
+        val (lead, asked) = together(r.query) { services.api.searchSongs(r.query).tracks.filter { library.limits.allows(it) } }
+        val top = (lead?.top?.target as? Target.Song)?.track?.takeIf { library.limits.allows(it) }
+        val found = asked.getOrElse { if (top == null) throw it else emptyList() }
+        val tracks = listOfNotNull(top) + found
+        return r.meant(top?.let { choice(it) }, emptyList(), found.map { choice(it) })?.let { CarFound.withRadio(tracks[it]) }
+    }
 
-    /** The list a card opens. */
-    private fun nodeOf(c: Card): String? = when (val t = c.target) {
+    private suspend fun card(r: VoiceRequest, filter: InnerTube.Filter, kind: VoiceFocus): CarFound? {
+        val (lead, asked) = together(r.query) { services.api.searchCards(r.query, filter) }
+        val top = lead?.top?.takeIf {
+            when (kind) {
+                VoiceFocus.Artist -> it.target is Target.Artist
+                VoiceFocus.Album -> it.target is Target.Album
+                else -> it.target is Target.Playlist
+            }
+        }
+        val ranked = when (kind) {
+            VoiceFocus.Artist -> lead?.artists
+            VoiceFocus.Album -> lead?.albums
+            else -> lead?.playlists
+        }.orEmpty()
+        // With no playlists of its own choice, the listeners' ones count too.
+        val more = if (kind == VoiceFocus.Playlist && ranked.isEmpty()) listeners(r.query, wait = top == null && asked.getOrNull().isNullOrEmpty()) else emptyList()
+        val found = asked.getOrElse { if (top == null && ranked.isEmpty() && more.isEmpty()) throw it else emptyList() } + more
+        fun choices(l: List<Card>) = l.map { choice(it, kind) }
+        val meant = r.meant(top?.let { choice(it, kind) }, choices(ranked), choices(found)) ?: return null
+        if (top == null || meant != 0) return open((listOfNotNull(top) + ranked + found)[meant].target)
+        attempt { open(top.target) }.getOrNull()?.let { return it }
+        // A Top result that doesn't open: what would be picked without it, wherever it is listed.
+        val others = ranked.filter { it.target != top.target }
+        val rest = found.filter { it.target != top.target }
+        return r.meant(null, choices(others), choices(rest))?.let { open((others + rest)[it].target) }
+    }
+
+    /** The playlists YouTube Music's listeners made for [query], none when they can't be had. Only [MORE_MS] are spent on them unless they are all there is to [wait] for. */
+    private suspend fun listeners(query: String, wait: Boolean): List<Card> {
+        suspend fun ask() = attempt { services.api.searchCards(query, InnerTube.Filter.Community) }.getOrNull()
+        return (if (wait) ask() else withTimeoutOrNull(MORE_MS) { ask() }).orEmpty().filter { it.target is Target.Playlist }
+    }
+
+    private suspend fun any(r: VoiceRequest): CarFound? {
+        val all = library.search(r.query)
+        val limits = library.limits
+        val tracks = all.songs.filter { limits.allows(it) }
+        val lists = all.albums.take(5) + (all.playlists + all.community).take(3)
+        // An artist's name alone means the artist, so they come first among equals.
+        val found: List<Pair<VoiceChoice, Target>> =
+            all.artists.take(3).map { choice(it) to it.target } + tracks.map { choice(it) to Target.Song(it) } + lists.map { choice(it) to it.target }
+        val top = all.lead?.takeIf { c -> c.target.let { it !is Target.Song || limits.allows(it.track) } }
+        // With none meant, the first song.
+        suspend fun play(t: Target?): CarFound? = when (t) {
+            null -> tracks.firstOrNull()?.let { CarFound.withRadio(it) }
+            is Target.Song -> CarFound.withRadio(t.track)
+            else -> open(t)
+        }
+        val meant = r.meant(top?.let { choice(it) }, emptyList(), found.map { it.first })
+        if (top == null || meant != 0) return play(meant?.let { found[if (top == null) it else it - 1].second })
+        attempt { play(top.target) }.getOrNull()?.let { return it }
+        // A Top result that doesn't open: what would be picked without it, wherever it is listed.
+        val others = found.filter { it.second != top.target }
+        return play(r.best(others.map { it.first })?.let { others[it].second })
+    }
+
+    private suspend fun open(t: Target): CarFound? = nodeOf(t)?.let { library.whole(it) }?.takeIf { it.tracks.isNotEmpty() }
+
+    /** The list [t] is. */
+    private fun nodeOf(t: Target): String? = when (t) {
         is Target.Album -> CarIds.list(CarIds.ALBUM, t.id)
         is Target.Playlist -> CarIds.list(CarIds.PLAYLIST, t.id.removePrefix("VL"))
         is Target.Artist -> CarIds.list(CarIds.ARTIST, t.id)
@@ -130,7 +199,18 @@ internal class CarVoice(private val context: Context, private val services: YtmS
 
     private fun choice(c: Card, kind: VoiceFocus) = VoiceChoice(kind, c.title, c.links.map { it.name }.ifEmpty { listOf(c.detail) })
 
+    /** [c] as the kind of thing it opens. */
+    private fun choice(c: Card): VoiceChoice = when (val t = c.target) {
+        is Target.Song -> choice(t.track)
+        is Target.Artist -> choice(c, VoiceFocus.Artist)
+        is Target.Album -> choice(c, VoiceFocus.Album)
+        is Target.Playlist -> choice(c, VoiceFocus.Playlist)
+    }
+
     private companion object {
+        /** How much longer a request that has something to play waits for what may be better. */
+        const val MORE_MS = 2_000L
+
         /** What people call these lists, besides the names the app gives them. */
         val LIKED_NAMES = listOf("liked songs", "liked music", "liked", "likes", "favorites")
         val DOWNLOAD_NAMES = listOf("downloads", "downloaded songs", "downloaded music", "offline music")

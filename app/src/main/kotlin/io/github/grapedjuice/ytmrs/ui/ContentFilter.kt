@@ -63,8 +63,8 @@ data class ContentFilter(
     /** A list of songs or cards, as a filtered search pages them. */
     fun items(l: List<*>): List<*> = if (off) l else l.filter { x -> (x as? Track)?.let(::shows) ?: (x as? Card)?.let(::shows) ?: true }
 
-    /** An artist or album searched for by name still shows, so a hidden artist's page can be reached. */
-    fun search(r: SearchResults): SearchResults = if (off) r else r.copy(songs = tracks(r.songs), videos = tracks(r.videos), episodes = tracks(r.episodes))
+    /** An artist or album searched for by name still shows, so a hidden artist's page can be reached. A top result that is a song or video left out goes too. */
+    fun search(r: SearchResults): SearchResults = if (off) r else r.copy(songs = tracks(r.songs), videos = tracks(r.videos), episodes = tracks(r.episodes), lead = r.lead?.takeIf(::shows))
 
     /** An artist's page. A hidden artist's own page still lists their songs ([forPageOf]). */
     fun artist(p: ArtistPage): ArtistPage =

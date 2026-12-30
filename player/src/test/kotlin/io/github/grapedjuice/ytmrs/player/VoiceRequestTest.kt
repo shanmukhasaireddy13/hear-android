@@ -83,4 +83,80 @@ class VoiceRequestTest {
         assertTrue(VoiceRequest("").anything)
         assertFalse(VoiceRequest("road trip").anything)
     }
+
+    private fun artist(name: String) = VoiceChoice(VoiceFocus.Artist, name)
+
+    private fun albumBy(title: String, artist: String) = VoiceChoice(VoiceFocus.Album, title, listOf(artist))
+
+    @Test
+    fun spacesDoNotTellNamesApart() {
+        assertTrue(SpokenNames.same("NewJeans", "new jeans"))
+        assertTrue(SpokenNames.same("New J\u00e9ans!", "newjeans"))
+        assertTrue(SpokenNames.same("AC/DC", "acdc"))
+        assertEquals(1.0, SpokenNames.score("new jeans", "NewJeans"))
+        assertEquals(1.0, SpokenNames.score("acdc", "AC/DC"))
+    }
+
+    @Test
+    fun partOfANameIsNotTheName() {
+        for ((said, name) in listOf("new" to "NewJeans", "jeans" to "NewJeans", "ye" to "Yes")) {
+            assertFalse(SpokenNames.same(name, said), said)
+            assertTrue(SpokenNames.score(said, name) < SpokenNames.STRONG, said)
+        }
+        assertFalse(SpokenNames.same("Go", "go go"))
+    }
+
+    @Test
+    fun theTitleThenAnArtistWrittenWithoutASpace() {
+        val artists = listOf("NewJeans")
+        assertTrue(SpokenNames.titleThenArtist("ditto new jeans", "Ditto", artists))
+        assertTrue(SpokenNames.titleThenArtist("ditto by new jeans", "Ditto", artists))
+        assertFalse(SpokenNames.titleThenArtist("ditto new", "Ditto", artists))
+        assertFalse(SpokenNames.titleThenArtist("ditto new jeans now", "Ditto", artists))
+        assertFalse(SpokenNames.titleThenArtist("new jeans ditto", "Ditto", artists))
+        assertEquals(1, VoiceRequest("ditto new jeans").best(listOf(song("Ditto", "Someone"), song("Ditto", "NewJeans"))))
+    }
+
+    @Test
+    fun theTopResultBeatsAnotherActWithTheExactName() {
+        assertEquals(0, VoiceRequest("new jeans").meant(artist("NewJeans"), emptyList(), listOf(artist("New Jeans"), song("New Jeans", "Someone"), song("New", "Jeans"))))
+        assertEquals(0, VoiceRequest("the weekend").meant(artist("The Weeknd"), emptyList(), listOf(artist("The Weekend"))))
+    }
+
+    @Test
+    fun aTitleSaidWithItsArtistIsThatSongAndNotTheTopArtist() {
+        val found = listOf(song("Hurt", "Nine Inch Nails"), song("Hurt", "Johnny Cash"))
+        assertEquals(2, VoiceRequest("hurt johnny cash").meant(artist("Johnny Cash"), emptyList(), found))
+    }
+
+    @Test
+    fun aTopResultThatWasNotAskedForIsNotTaken() {
+        val request = VoiceRequest("discovery", VoiceFocus.Album, album = "Discovery")
+        assertEquals(1, request.meant(artist("Discovery"), listOf(albumBy("Discovery", "Daft Punk")), listOf(albumBy("Discovery", "Someone"))))
+        val theirs = VoiceRequest("discovery", VoiceFocus.Album, album = "Discovery", artist = "Daft Punk")
+        val wrong = albumBy("Discovery", "Electric Light Orchestra")
+        assertEquals(1, theirs.meant(wrong, emptyList(), listOf(albumBy("Discovery", "Daft Punk"))))
+        assertNull(theirs.meant(wrong, emptyList(), emptyList()))
+    }
+
+    @Test
+    fun aTopResultUnlikeTheWordsLosesOnlyToTheExactName() {
+        val request = VoiceRequest("yesterday")
+        assertEquals(1, request.meant(artist("Daft Punk"), emptyList(), listOf(song("Yesterday", "The Beatles"))))
+        assertEquals(0, request.meant(artist("Daft Punk"), emptyList(), listOf(song("Help", "The Beatles"))))
+        assertEquals(0, request.meant(artist("Daft Punk"), emptyList(), emptyList()))
+    }
+
+    @Test
+    fun withNoTopResultTheChoiceIsAsBefore() {
+        val covers = listOf(song("Hurt", "Nine Inch Nails"), song("Hurt", "Johnny Cash"))
+        assertEquals(1, VoiceRequest("hurt johnny cash").meant(null, emptyList(), covers))
+        // The lists YouTube Music ranked come before the filtered results.
+        assertEquals(0, VoiceRequest("hurt").meant(null, covers.take(1), covers.drop(1)))
+        // With a kind asked for the first one will do; with only words the caller decides.
+        val help = listOf(song("Help", "The Beatles"))
+        assertEquals(0, VoiceRequest("yesterday", VoiceFocus.Song).meant(null, emptyList(), help))
+        assertNull(VoiceRequest("yesterday").meant(null, emptyList(), help))
+        assertNull(VoiceRequest("yesterday", VoiceFocus.Song).meant(null, emptyList(), emptyList()))
+    }
 }

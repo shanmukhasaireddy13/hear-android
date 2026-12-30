@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.player
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 
 /**
@@ -15,10 +16,11 @@ internal class KeptAnswers<T>(private val scope: CoroutineScope, private val mos
     /** Least recently wanted first. */
     private val kept = LinkedHashMap<String, Kept<T>>(16, 0.75f, true)
 
-    /** The answer to [key], from [ask] unless there is one no older than [forMs]. */
-    suspend fun get(key: String, forMs: Long, ask: suspend () -> T): T {
+    /** The answer to [key], from [ask] unless there is one no older than [forMs] that is worth keeping ([keep]). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun get(key: String, forMs: Long, keep: (T) -> Boolean = { true }, ask: suspend () -> T): T {
         val answer = synchronized(kept) {
-            val old = kept[key]?.takeIf { now() - it.at < forMs && !it.answer.isCancelled }
+            val old = kept[key]?.takeIf { now() - it.at < forMs && !it.answer.isCancelled && (!it.answer.isCompleted || keep(it.answer.getCompleted())) }
             old?.answer ?: scope.async { ask() }.also { fresh ->
                 kept[key] = Kept(now(), fresh)
                 while (kept.size > most) kept.remove(kept.keys.first())

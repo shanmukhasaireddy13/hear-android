@@ -262,6 +262,7 @@ internal class CarBrowser(
             services.queueSettings.source.value = found.source
             services.hidden.playing(emptyList(), null)
             services.hidden.picked = picked.id
+            QueueStarts.next()
             jam.queueReplaced()
             result.set(queue(listOf(picked.toMediaItem(radio = true)), 0))
             return
@@ -272,6 +273,7 @@ internal class CarBrowser(
             return
         }
         val queued = jam.toCome(player)
+        QueueStarts.next()
         jam.queueReplaced()
         services.queueSettings.source.value = found.source
         services.hidden.playing(found.tracks, found.source)

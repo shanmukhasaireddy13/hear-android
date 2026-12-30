@@ -50,7 +50,7 @@ class LyricsClient(
     /**
      * The lyrics of [track] from every source that has some. [durationSec] is the song's
      * length when the track does not carry it. A set where every source answered, and the
-     * length is known, is remembered in the cache; others are asked again next time.
+     * length is known, is remembered in the cache; of others the cache may keep what came, and they are asked again next time.
      *
      * A slow source holds nothing back: what has come goes to [onPart] after a moment, and
      * again as more comes, each time as an `incomplete` set.
@@ -89,7 +89,7 @@ class LyricsClient(
             grace.cancelAndJoin()
         }
         val set = LyricsSet(got.sources(), incomplete = !got.complete, netease = withNetease)
-        if (got.complete && durMs > 0) cache.put(track.id, set)
+        if (durMs > 0) if (got.complete) cache.put(track.id, set) else cache.putPart(track.id, set)
         return set
     }
 

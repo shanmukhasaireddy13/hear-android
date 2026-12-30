@@ -21,6 +21,7 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.grapedjuice.ytmrs.innertube.Track
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,9 +65,16 @@ class ComputerSessionTest {
     private var gone = 0
     private val sessions get() = service.get().sessions
 
+    /** While set, reaching the computer waits for it. */
+    private var reaching: CompletableDeferred<Boolean>? = null
+
     @Before
     fun attach() {
-        val outside = OutsideStarts(PickedComputer(phone.services, scope), scope) {}
+        val there = PickedComputer(phone.services, scope)
+        val slow = object : PlaysInstead by there {
+            override suspend fun reach(): Boolean = reaching?.await() ?: there.reach()
+        }
+        val outside = OutsideStarts(slow, scope) {}
         computer = ComputerSession(service.get(), phone.services, outside, own, { own }, NoCovers, null, main, scope, {}) { gone++ }
         phone.idle()
     }
@@ -286,6 +294,155 @@ class ComputerSessionTest {
         player.seekToPrevious()
         phone.idle()
         assertEquals(listOf("prev"), phone.sent)
+    }
+
+    private val pauses = listOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP)
+
+    @Test
+    fun `Pause and Stop right after the computer starts are dropped`() {
+        phone.playsThere()
+        for (key in pauses) {
+            assertTrue(press(key))
+            phone.idle()
+            pressAtCard(key)
+        }
+        assertEquals(emptyList<String>(), phone.sent)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `they are dropped while the computer is asked to play or is loading`() {
+        phone.playsThere(LinkedPhone.SONG.copy(playing = false))
+        phone.pass(5_000)
+        player.play()
+        phone.pass(3_500)
+        phone.forgetSent()
+        for (key in pauses) {
+            assertTrue(press(key))
+            pressAtCard(key)
+        }
+        assertEquals(emptyList<String>(), phone.sent)
+        assertTrue(player.playWhenReady)
+
+        phone.says(LinkedPhone.SONG.copy(playing = true, loading = true, cmd = 100))
+        phone.pass(3_500)
+        for (key in pauses) assertTrue(press(key))
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `they go on once the computer has sounded for 3 seconds`() {
+        for (key in pauses) {
+            phone.playsThere(LinkedPhone.SONG.copy(playing = false, cmd = 100))
+            phone.says(LinkedPhone.SONG.copy(cmd = 100))
+            phone.pass(2_999)
+            phone.forgetSent()
+            assertTrue(press(key))
+            phone.idle()
+            assertEquals(emptyList<String>(), phone.sent)
+            phone.pass(1)
+            assertTrue(press(key))
+            phone.idle()
+            assertEquals(listOf("pause"), phone.sent)
+        }
+    }
+
+    @Test
+    fun `a computer that looks paused gets none, as its own word of a start may still be on its way`() {
+        phone.playsThere(LinkedPhone.SONG.copy(playing = false))
+        phone.pass(5_000)
+        for (key in pauses) {
+            assertTrue(press(key))
+            phone.idle()
+            pressAtCard(key)
+        }
+        assertEquals(emptyList<String>(), phone.sent)
+        phone.says()
+        assertTrue(player.playWhenReady)
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `at its own session too they go on after 3 seconds, and once`() {
+        for (key in pauses) {
+            phone.playsThere(LinkedPhone.SONG.copy(playing = false, cmd = 100))
+            phone.says(LinkedPhone.SONG.copy(cmd = 100))
+            phone.pass(2_999)
+            phone.forgetSent()
+            pressAtCard(key)
+            assertEquals(emptyList<String>(), phone.sent)
+            phone.pass(1)
+            pressAtCard(key)
+            assertEquals(listOf("pause"), phone.sent)
+        }
+    }
+
+    @Test
+    fun `a new start counts anew, and a song following another does not`() {
+        phone.playsThere()
+        phone.pass(5_000)
+        phone.says(LinkedPhone.SONG.copy(track = Track("bbbbbbbbbbb", "Next"), index = 2, pos = 0))
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_PAUSE))
+        phone.idle()
+        assertEquals(listOf("pause"), phone.sent)
+
+        phone.says(LinkedPhone.SONG.copy(playing = false, cmd = 100))
+        phone.says(LinkedPhone.SONG.copy(cmd = 100))
+        phone.forgetSent()
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_PAUSE))
+        phone.idle()
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `a computer that comes back playing counts from then`() {
+        phone.playsThere()
+        phone.pass(5_000)
+        phone.connect(false)
+        phone.connect()
+        phone.says()
+        phone.forgetSent()
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_PAUSE))
+        phone.idle()
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `the toggle, Next and the card's own Pause are not held back`() {
+        phone.playsThere()
+        assertTrue(press(KeyEvent.KEYCODE_MEDIA_NEXT))
+        phone.idle()
+        assertEquals(listOf("next"), phone.sent)
+
+        phone.forgetSent()
+        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        phone.pass(ViewConfiguration.getDoubleTapTimeout().toLong() + 50)
+        assertEquals(listOf("pause"), phone.sent)
+
+        phone.says(LinkedPhone.SONG.copy(playing = false, cmd = 100))
+        phone.says(LinkedPhone.SONG.copy(cmd = 100))
+        phone.forgetSent()
+        player.pause()
+        phone.idle()
+        assertEquals(listOf("pause"), phone.sent)
+    }
+
+    @Test
+    fun `a dropped Pause leaves a start that is on its way`() {
+        phone.playsThere(LinkedPhone.SONG.copy(playing = false))
+        val reached = CompletableDeferred<Boolean>()
+        reaching = reached
+        player.play()
+        phone.idle()
+        for (key in pauses) {
+            assertTrue(press(key))
+            pressAtCard(key)
+        }
+        assertFalse(player.playWhenReady)
+        assertEquals(emptyList<String>(), phone.sent)
+        reached.complete(true)
+        phone.idle()
+        assertEquals(listOf("play"), phone.sent)
     }
 
     private val watching get() = LinkedPhone.field(phone.link, "watching").get(phone.link) as Boolean

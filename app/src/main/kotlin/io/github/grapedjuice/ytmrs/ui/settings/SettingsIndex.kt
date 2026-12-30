@@ -154,6 +154,8 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.theme_motion, "moving background blurred cover flowing animation"),
     SettingEntry(SettingsPage.Theme, R.string.dim_bright, "cover art darker white pictures"),
     SettingEntry(SettingsPage.Theme, R.string.hide_covers, "cover art pictures images text only"),
+    SettingEntry(SettingsPage.Theme, R.string.animated_covers, "cover moving motion video clips album art"),
+    SettingEntry(SettingsPage.Theme, R.string.clips_on_wifi, "animated covers clips video wifi mobile data cellular", under = R.string.animated_covers, or = R.string.animated_covers),
 
     // Motion
     SettingEntry(SettingsPage.Motion, R.string.animation_speed, "animations faster slower off"),
@@ -175,6 +177,8 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Storage, R.string.download_format, "aac opus codec offline downloads"),
     SettingEntry(SettingsPage.Storage, R.string.download_quality, "bitrate kbps high standard offline downloads"),
     SettingEntry(SettingsPage.Storage, R.string.download_liked, "automatic offline likes downloads"),
+    SettingEntry(SettingsPage.Storage, R.string.smart_downloads, "automatic offline most played history downloads"),
+    SettingEntry(SettingsPage.Storage, R.string.smart_downloads_count, "smart downloads number how many", or = R.string.smart_downloads),
     SettingEntry(SettingsPage.Storage, R.string.image_cache, "cache clear covers pictures space", under = R.string.grp_cache),
     SettingEntry(SettingsPage.Storage, R.string.lyrics_cache, "cache clear space", under = R.string.grp_cache),
 

@@ -261,6 +261,7 @@ internal fun PickMark(on: Boolean) {
 @Composable
 internal fun PickBar(
     picks: SongPicks, here: Boolean, tracks: List<Track>, shown: List<String>, source: PlaySource?, download: Boolean = true, remove: ((List<Track>) -> Unit)? = null,
+    allowAll: Boolean = true,
 ) {
     val ui = LocalUi.current
     val motion = LocalMotion.current
@@ -326,7 +327,7 @@ internal fun PickBar(
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 val every = shown.isNotEmpty() && picks.keys.containsAll(shown)
-                PillButton(stringResource(if (every) R.string.select_none else R.string.select_all), { picks.all(shown) }, padding = 12.dp, fontSize = 12.5.sp)
+                if (allowAll) PillButton(stringResource(if (every) R.string.select_none else R.string.select_all), { picks.all(shown) }, padding = 12.dp, fontSize = 12.5.sp)
             }
             Row(Modifier.fillMaxWidth()) {
                 PickAction(Icons.ListStart, R.string.play_next, R.string.play_next, any, last { ui.queueTracks(tracks, source, name, next = true) })

@@ -44,6 +44,14 @@ class KeptAnswersTest {
     }
 
     @Test
+    fun oneNotWorthKeepingIsAskedForAgain() = runBlocking {
+        suspend fun worth(key: String) = kept.get(key, 100, keep = { it != "a1" }) { "$key${++asked}" }
+        assertEquals("a1", worth("a"))
+        assertEquals("a2", worth("a"))
+        assertEquals("a2", worth("a"))
+    }
+
+    @Test
     fun forgottenItIsAskedForAgain() = runBlocking {
         ask("a")
         ask("b")

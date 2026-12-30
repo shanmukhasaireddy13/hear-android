@@ -594,6 +594,8 @@ class PlaybackService : MediaLibraryService() {
         radioJob?.cancel()
         radioPending = null
         rules.newQueue()
+        // A list still loading for the queue there was is not for this one.
+        QueueStarts.next()
         // Into an empty player, so the shuffle order waiting there is the one the songs get.
         player.clearMediaItems()
         readyFor(player, queue)

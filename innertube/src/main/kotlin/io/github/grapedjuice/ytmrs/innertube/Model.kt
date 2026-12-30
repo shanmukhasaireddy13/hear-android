@@ -92,17 +92,43 @@ data class Chip(val title: String, val params: String?, val selected: Boolean)
 
 data class HomePage(val chips: List<Chip>, val shelves: List<Shelf>, val continuation: String?)
 
-data class Suggestion(val text: String)
+data class Suggestion(val text: String, /** Removes this past search from the account's history. */ val forget: String? = null)
+
+/** What a search answers about the words typed, when it took them for a misspelling. */
+sealed interface Spelling {
+    val words: String
+
+    /** The results are for these words instead. */
+    data class ShowingFor(override val words: String) : Spelling
+
+    /** The results are for the words typed; these may have been meant. */
+    data class DidYouMean(override val words: String) : Spelling
+}
+
+/** Where a search looks, as the tabs over music.youtube.com's results do: all of it, or only the account's library or uploads. */
+enum class SearchScope { Everywhere, Library, Uploads }
+
+/**
+ * A search's own answer, before the searches of each kind: its Top result (what the words most likely
+ * mean), the spelling it went by, and the artists, albums and playlists it ranked for them.
+ */
+data class SearchLead(
+    val top: Card? = null,
+    val spelling: Spelling? = null,
+    val artists: List<Card> = emptyList(),
+    val albums: List<Card> = emptyList(),
+    val playlists: List<Card> = emptyList(),
+)
 
 /** One page of a filtered search, with the token for the next. */
 data class SearchPage(
     val tracks: List<Track>,
     val continuation: String?,
-    /** The search spelled right, when YouTube Music offers that. */
-    val corrected: String? = null,
+    /** What the search says about the words typed. */
+    val spelling: Spelling? = null,
 )
 
-/** Everything a search shows: one filtered search per kind. */
+/** Everything a search shows: its own answer, and one filtered search per kind. */
 data class SearchResults(
     val query: String,
     val songs: List<Track>,
@@ -113,19 +139,44 @@ data class SearchResults(
     /** Shows and episodes: only asked for while podcasts are shown ([Podcasts.shown]). */
     val podcasts: List<Card> = emptyList(),
     val episodes: List<Track> = emptyList(),
-    /** The search spelled right, when YouTube Music offers that. */
-    val corrected: String? = null,
+    val spelling: Spelling? = null,
+    /** YouTube Music's own Top result. */
+    val lead: Card? = null,
+    /** Listeners' playlists, on a shelf of their own; only when the search's own answer ranked no playlists. */
+    val community: List<Card> = emptyList(),
+    val scope: SearchScope = SearchScope.Everywhere,
+    /** Whether the search's own answer came. Without it there is no [lead], though YouTube Music may well have one. */
+    val answered: Boolean = true,
 ) {
-    val isEmpty: Boolean
-        get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && videos.isEmpty() && podcasts.isEmpty() && episodes.isEmpty()
+    /** The words the spelling offers, or says it looked for instead. */
+    val corrected: String? get() = spelling?.words
 
-    /** The first artist when the query names one, otherwise the first song. */
+    val isEmpty: Boolean
+        get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty() && videos.isEmpty() && podcasts.isEmpty() && episodes.isEmpty() &&
+            lead == null && community.isEmpty()
+
+    /** The Top result; without one, the first artist when the query names one, otherwise the first song. */
     val top: Card?
         get() {
-            artists.firstOrNull()?.takeIf { it.title.equals(query.trim(), ignoreCase = true) }?.let { return it }
+            lead?.let { return it }
+            artists.firstOrNull()?.takeIf { names(query, it.title) }?.let { return it }
             val t = songs.firstOrNull() ?: return null
             return Card(t.title, t.artistLine, t.thumbs, Target.Song(t), round = false, links = t.artists, kind = if (t.video) ItemKind.Video else ItemKind.Song, detail = t.artistLine)
         }
+}
+
+/**
+ * Whether [query] is [name], whatever its case, spaces and punctuation ("new jeans" is "NewJeans"). A name
+ * of only symbols has nothing left to compare without them, and is compared as typed.
+ */
+private fun names(query: String, name: String): Boolean {
+    fun bare(s: String): String {
+        val kept = s.filter { it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK }
+        return if (kept.any { it.isLetterOrDigit() }) kept else ""
+    }
+    val typed = bare(query)
+    val called = bare(name)
+    return if (typed.isEmpty() || called.isEmpty()) name.equals(query.trim(), ignoreCase = true) else typed.equals(called, ignoreCase = true)
 }
 
 /** Smallest thumbnail at least [minPx] wide, else the widest. */
@@ -235,3 +286,10 @@ private fun ytimgParts(url: String): Pair<String, String>? {
  * end. YouTube Music's own playlists ("RDCLAK5uy_...") start with RD too but are fixed lists.
  */
 fun isEndlessMix(id: String): Boolean = id.startsWith("RD") && !id.startsWith("RDCLAK") && id != Podcasts.NEW
+
+/**
+ * Whether the playlist [id] is an artist's songs in the account's library ("MPLA" and their
+ * channel), the page behind "From your library" on theirs. It opens and plays as a playlist, but
+ * only the account sees it: it can't be saved, shared or pinned.
+ */
+fun isLibraryArtist(id: String): Boolean = id.startsWith("MPLA")

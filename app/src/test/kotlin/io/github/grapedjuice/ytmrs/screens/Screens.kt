@@ -54,12 +54,8 @@ internal const val PHONE = "w411dp-h891dp-420dpi"
 internal const val SMALL = "w320dp-h640dp-xhdpi"
 internal const val LANDSCAPE = "w891dp-h411dp-land-420dpi"
 
-/**
- * Draws [content] as the app does in [style]: its saved choice, its spec, colors and type, on the
- * page color. Without a cover playing, so the accent is the one the app has then. The page's own
- * background (washes, the blurred cover) is not drawn.
- */
-internal fun ComposeContentTestRule.show(style: LookStyle = LookStyle.Aeri, content: @Composable () -> Unit) {
+/** The saved look, read, with [style] as its choice. */
+internal fun savedLook(style: LookStyle = LookStyle.Aeri): LookPrefs {
     val context = ApplicationProvider.getApplicationContext<Context>()
     context.getSharedPreferences("look", Context.MODE_PRIVATE).edit().putString("style", style.id).commit()
     val prefs = LookPrefs(context)
@@ -69,6 +65,15 @@ internal fun ComposeContentTestRule.show(style: LookStyle = LookStyle.Aeri, cont
         check(System.currentTimeMillis() < until) { "The look was not read" }
         Thread.sleep(5)
     }
+    return prefs
+}
+
+/**
+ * Draws [content] as the app does in [style]: its saved choice, its spec, colors and type, on the
+ * page color. Without a cover playing, so the accent is the one the app has then. The page's own
+ * background (washes, the blurred cover) is not drawn. A test that changes the look gives its own [prefs].
+ */
+internal fun ComposeContentTestRule.show(style: LookStyle = LookStyle.Aeri, prefs: LookPrefs = savedLook(style), content: @Composable () -> Unit) {
     setContent {
         WithLook(prefs) {
             val spec = LocalSpec.current

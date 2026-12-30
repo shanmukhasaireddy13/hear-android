@@ -9,6 +9,7 @@ import io.github.grapedjuice.ytmrs.ui.BackdropKind
 import io.github.grapedjuice.ytmrs.ui.LocalLook
 import io.github.grapedjuice.ytmrs.ui.LocalSpec
 import io.github.grapedjuice.ytmrs.ui.LookBackground
+import io.github.grapedjuice.ytmrs.ui.LookPrefs
 import io.github.grapedjuice.ytmrs.ui.Rounding
 import io.github.grapedjuice.ytmrs.ui.TextSize
 import io.github.grapedjuice.ytmrs.ui.Ytm
@@ -48,12 +49,27 @@ internal fun AppearanceGroups(model: AppModel) {
             val detail = if (moves) R.string.theme_motion_detail else if (flows) R.string.theme_motion_old else R.string.theme_motion_none
             Toggle(stringResource(R.string.theme_motion), stringResource(detail), look.moves && moves, enabled = moves) { prefs.setMoves(it) }
         }
-        Group(stringResource(R.string.grp_covers)) {
-            // On a light page a bright cover is what dark text needs.
-            val light = Ytm.light
-            Toggle(stringResource(R.string.dim_bright), stringResource(if (light) R.string.dim_bright_light else R.string.dim_bright_detail), look.dimBright && !light, enabled = !light) { prefs.setDimBright(it) }
+        CoversGroup(prefs)
+    }
+}
+
+/** How covers show: dimmed, hidden or moving. */
+@Composable
+internal fun CoversGroup(prefs: LookPrefs) {
+    val look = LocalLook.current
+    Group(stringResource(R.string.grp_covers)) {
+        // On a light page a bright cover is what dark text needs.
+        val light = Ytm.light
+        Toggle(stringResource(R.string.dim_bright), stringResource(if (light) R.string.dim_bright_light else R.string.dim_bright_detail), look.dimBright && !light, enabled = !light) { prefs.setDimBright(it) }
+        Divider()
+        Toggle(stringResource(R.string.hide_covers), stringResource(R.string.hide_covers_detail), look.hideCovers) { prefs.setHideCovers(it) }
+        Divider()
+        val shown = !look.hideCovers
+        val moving = look.animatedCovers && shown
+        Toggle(stringResource(R.string.animated_covers), stringResource(if (shown) R.string.animated_covers_detail else R.string.animated_covers_hidden), moving, enabled = shown) { prefs.setAnimatedCovers(it) }
+        if (moving) {
             Divider()
-            Toggle(stringResource(R.string.hide_covers), stringResource(R.string.hide_covers_detail), look.hideCovers) { prefs.setHideCovers(it) }
+            Toggle(stringResource(R.string.clips_on_wifi), stringResource(R.string.clips_on_wifi_detail), look.clipsOnWifi) { prefs.setClipsOnWifi(it) }
         }
     }
 }

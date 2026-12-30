@@ -171,6 +171,8 @@ internal fun AppEffects(model: AppModel, player: PlayerController, ui: Ui) {
     OpenRecognize(model, ui)
     // How restoring a backup went: the app has started again for it.
     BackupNotices(ui)
+    // The clip that plays in place of the cover in Now Playing.
+    FollowCoverClips(model, player, ui)
     // Importing playlists goes on, and says when it needs an answer or is done.
     ImportNotices(model, ui)
     // Where a playlist is saved to as a file.

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,13 +52,25 @@ class NameAsk(
 )
 
 /** A question before something that cannot be undone, or is big: [run] on [confirm]. */
-class ConfirmAsk(val title: String, val body: String, val confirm: String, val run: () -> Unit)
+class ConfirmAsk(
+    val title: String,
+    val body: String,
+    val confirm: String,
+    /** The other answer, in the place of Cancel, when there are two. Closing the sheet then gives neither. */
+    val other: Pair<String, () -> Unit>? = null,
+    val run: () -> Unit,
+)
 
 /** A text to read in a sheet (what's new in a version). */
 class NotesPage(val title: String, val text: String)
 
 /** What the Edit playlist sheet starts with, and what it hands back: [privacy] is null when it is left as it is. */
-class EditAsk(val title: String, val description: String, val done: (title: String, description: String, privacy: io.github.grapedjuice.ytmrs.innertube.Privacy?) -> Unit)
+class EditAsk(
+    val title: String,
+    val description: String,
+    val thumbs: List<Thumb>,
+    val done: (title: String, description: String, privacy: io.github.grapedjuice.ytmrs.innertube.Privacy?, cover: CoverChange?) -> Unit,
+)
 
 /** Where something stands in a menu: a round button on top (four at most), or a row in one of the groups under them. */
 enum class MenuPart {
@@ -215,6 +228,12 @@ class Ui(
 
     /** How far over the screen's bottom Now Playing's title block ends, in px: messages go there, above the controls. */
     var npToastRoom by mutableFloatStateOf(0f)
+
+    /** The clip that plays in place of the big cover, or null for the cover as it is. */
+    internal var coverClip by mutableStateOf<ShownClip?>(null)
+
+    /** How wide the big cover is in Now Playing, in px; 0 until it has been laid out. */
+    internal var coverSide by mutableIntStateOf(0)
 
     var fly by mutableStateOf<Fly?>(null)
         internal set
@@ -437,7 +456,7 @@ class Ui(
         if (sheet == Sheet.Queue) over = Sheet.Name else sheet = Sheet.Name
     }
 
-    /** The Edit playlist sheet: name, description and who can see it. */
+    /** The Edit playlist sheet: picture, name, description and who can see it. */
     fun askEdit(ask: EditAsk) {
         editAsk = ask
         sheet = Sheet.EditPlaylist

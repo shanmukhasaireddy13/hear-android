@@ -3,8 +3,11 @@ package io.github.grapedjuice.ytmrs.ui
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import io.github.grapedjuice.ytmrs.innertube.ApiError
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
+import io.github.grapedjuice.ytmrs.innertube.NotSignedIn
+import io.github.grapedjuice.ytmrs.innertube.OtherAccount
 import io.github.grapedjuice.ytmrs.innertube.Session
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
@@ -29,6 +32,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,7 +45,9 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.UnknownHostException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -65,7 +71,10 @@ class LibraryReloadTest {
     private val uploads get() = model.library.uploads.value
     private val likes get() = Likes.get(context)
 
-    private fun forget(c: Class<*>) = c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    /** The app's single instances go, so that a test never gets one that an earlier test started. */
+    private fun forgetApp() {
+        for (c in listOf(AppModel::class.java, Likes::class.java, YtmServices::class.java)) c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    }
 
     private fun field(of: Any, name: String) = of.javaClass.getDeclaredField(name).apply { isAccessible = true }
 
@@ -76,6 +85,7 @@ class LibraryReloadTest {
 
     @Before
     fun noNetwork() {
+        forgetApp()
         ProxySelector.setDefault(object : ProxySelector() {
             override fun select(uri: URI?) = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("127.0.0.1", 1)))
             override fun connectFailed(uri: URI?, sa: SocketAddress?, e: IOException?) = Unit
@@ -90,7 +100,7 @@ class LibraryReloadTest {
             scopeOf(likes).cancel()
         }
         ProxySelector.setDefault(direct)
-        for (c in listOf(AppModel::class.java, Likes::class.java, YtmServices::class.java)) forget(c)
+        forgetApp()
     }
 
     // ------------------------------------------------------------------ the app
@@ -320,6 +330,104 @@ class LibraryReloadTest {
         assertEquals(listOf("one-second-upload"), ids(uploads))
     }
 
+    // ------------------------------------------------------------------ deleting uploads
+
+    /** Deletes [songs], which are what Library › Uploads lists and are on the phone too, and waits for the answer: how many went. [meanwhile] runs once the second is asked for. */
+    private fun delete(vararg songs: Track, meanwhile: (() -> Unit)? = null): Int {
+        flow<Load<List<Track>>?>(library, "_uploads").value = Load.Ready(songs.toList())
+        val index = model.services.offline.index
+        runBlocking { index.loaded() }
+        for (t in songs) index.add(t, null, 1)
+        if (meanwhile != null) server.hold("delete entity-b/one")
+        var gone: Int? = null
+        library.deleteUploads(songs.toList()) { gone = it }
+        if (meanwhile != null) {
+            until("The second was not asked for") { "delete entity-b/one" in server.asked }
+            meanwhile()
+            server.release("delete entity-b/one")
+        }
+        until("The delete did not end") { gone != null }
+        assertNull(library.deletion.value)
+        return gone!!
+    }
+
+    private fun upload(id: String) = Track(id, id, uploadEntity = "entity-$id")
+
+    private fun deletes() = server.asked.filter { it.startsWith("delete") }
+
+    private fun onPhone() = model.services.offline.index.entries.value.map { it.track.id }.sorted()
+
+    @Test
+    fun severalUploadsAreDeletedEachByItsOwnEntity() {
+        openLoaded()
+        assertEquals(2, delete(upload("a"), upload("b")))
+        assertEquals(listOf("delete entity-a/one", "delete entity-b/one"), deletes())
+        assertEquals(emptyList<String>(), ids(uploads))
+        assertEquals(emptyList<String>(), onPhone())
+    }
+
+    @Test
+    fun anUploadThatIsRefusedStaysAndTheRestStillGo() {
+        openLoaded()
+        server.refused += "delete entity-b"
+        assertEquals(2, delete(upload("a"), upload("b"), upload("c")))
+        assertEquals(listOf("b"), ids(uploads))
+        assertEquals(listOf("b"), onPhone())
+    }
+
+    @Test
+    fun aDownloadGoesWithItsSongAndTheProgressSaysHowFarItIs() {
+        openLoaded()
+        delete(upload("a"), upload("b"), upload("c")) {
+            assertEquals(listOf("b", "c"), onPhone())
+            assertEquals(1, library.deletion.value?.done?.value)
+            assertEquals(3, library.deletion.value?.total)
+        }
+    }
+
+    @Test
+    fun withoutANetworkTheRestAreNotTried() {
+        openLoaded()
+        server.broken += "delete entity-b"
+        assertEquals(1, delete(upload("a"), upload("b"), upload("c")))
+        assertEquals(listOf("delete entity-a/one", "delete entity-b/one"), deletes())
+        assertEquals(listOf("b", "c"), ids(uploads))
+        assertEquals(listOf("b", "c"), onPhone())
+    }
+
+    @Test
+    fun stopLeavesTheSongsAfterTheOneBeingDeleted() {
+        openLoaded()
+        assertEquals(2, delete(upload("a"), upload("b"), upload("c")) { library.stopDeleting() })
+        assertEquals(listOf("c"), ids(uploads))
+        assertEquals(listOf("c"), onPhone())
+    }
+
+    @Test
+    fun anotherChannelEndsTheDeleting() {
+        openLoaded()
+        assertEquals(2, delete(upload("a"), upload("b"), upload("c")) { switchChannel() })
+        assertEquals(listOf("delete entity-a/one", "delete entity-b/one"), deletes())
+    }
+
+    @Test
+    fun signingOutEndsTheDeleting() {
+        openLoaded()
+        assertEquals(2, delete(upload("a"), upload("b"), upload("c")) {
+            val before = model.account.epoch.value
+            model.account.signOut()
+            until("Not signed out") { model.account.epoch.value != before }
+        })
+        assertEquals(listOf("delete entity-a/one", "delete entity-b/one"), deletes())
+    }
+
+    /** A 429 and a timeout are first asked again for some seconds: here only what follows. */
+    @Test
+    fun onlyWhatTheOthersWouldRunIntoEndsTheDeleting() {
+        for (e in listOf(ApiError(429, ""), SocketTimeoutException(), UnknownHostException(), NotSignedIn(), OtherAccount(), ApiError(401, ""))) assertTrue("$e", endsDeleting(e))
+        for (e in listOf(ApiError(404, ""), ApiError(400, ""), ApiError(500, ""))) assertFalse("$e", endsDeleting(e))
+    }
+
     // ------------------------------------------------------------------ a network is back
 
     @Test
@@ -477,6 +585,167 @@ class LibraryReloadTest {
     // ------------------------------------------------------------------ liked songs
 
     @Test
+    fun likedSongsShowBeforeTheLastPageAndRetryWhereTheyStopped() {
+        server.paged = true
+        server.hold("more/one")
+        server.refused += "more"
+        open()
+        until("No continuation") { server.times("more/one") == 1 }
+        model.services.offline.likedIds.set(listOf("kept"))
+        assertEquals(Load.Loading, remote.liked)
+        assertEquals(listOf("one-first-liked"), remote.likedPreview?.map { it.id })
+        assertTrue(likes.isLiked("one-first-liked"))
+        assertEquals(false, field(likes, "listed").get(likes))
+        server.release("more/one")
+        loaded("remoteJob")
+        assertTrue(remote.liked is Load.Failed)
+        assertEquals(listOf("kept"), keptLiked())
+        assertEquals(listOf("one-first-liked"), remote.likedPreview?.map { it.id })
+
+        server.refused -= "more"
+        library.retryFailed()
+        loaded("remoteJob")
+        val all = listOf("one-first-liked", "one-first-last")
+        assertEquals(all, ids(remote.liked))
+        assertEquals(all, keptLiked())
+        assertNull(remote.likedPreview)
+        assertEquals(1, server.times("liked/one"))
+        assertEquals(2, server.times("more/one"))
+    }
+
+    @Test
+    fun confirmedEditsWinOverALateLikedPage() {
+        server.paged = true
+        server.hold("more/one")
+        open()
+        until("No continuation") { server.times("more/one") == 1 }
+        ended(started(scopeOf(likes)) { library.toggleLike(Track("one-first-liked", "Old")) {} })
+        ended(started(scopeOf(likes)) { library.toggleLike(Track("new", "New")) {} })
+        until("Edits missing") { remote.likedPreview?.map { it.id } == listOf("new") }
+        server.release("more/one")
+        loaded("remoteJob")
+        val all = listOf("new", "one-first-last")
+        assertEquals(all, ids(remote.liked))
+        assertEquals(all.toSet(), likes.onAccount.value)
+        assertEquals(all, keptLiked())
+    }
+
+    @Test
+    fun aLikedPageOverridesAnEarlierNegativeLookup() {
+        server.paged = true
+        server.hold("liked/one", "more/one")
+        open()
+        val id = "one-first-liked"
+        ended(started(scopeOf(likes)) { likes.lookUpLike(id) })
+        assertEquals(1, server.times("lookup/one"))
+        assertTrue(!likes.isLiked(id))
+        server.release("liked/one")
+        until("No continuation") { server.times("more/one") == 1 }
+        assertTrue(likes.isLiked(id))
+        server.releaseAll()
+        loaded("remoteJob")
+        assertTrue(likes.isLiked(id))
+    }
+
+    @Test
+    fun aDislikeDuringTheReadStaysOutOfTheListAndOfflineIds() {
+        server.paged = true
+        server.hold("more/one")
+        open()
+        until("No continuation") { server.times("more/one") == 1 }
+        val song = remote.likedPreview!!.single()
+        ended(started(scopeOf(likes)) { library.toggleDislike(song, {}) })
+        assertEquals(1, server.times("dislike/one"))
+        assertTrue(remote.likedPreview!!.isEmpty())
+        server.releaseAll()
+        loaded("remoteJob")
+        assertEquals(listOf("one-first-last"), ids(remote.liked))
+        assertEquals(listOf("one-first-last"), keptLiked())
+        assertTrue(!likes.isLiked(song.id) && likes.isDisliked(song.id))
+    }
+
+    @Test
+    fun aLongListContinuesPastFiftyContinuationsWithoutRetry() {
+        server.paged = true
+        server.extraPages = InnerTube.MAX_PLAYLIST_PAGES
+        openLoaded()
+        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 1, server.times("more/one"))
+        assertEquals(InnerTube.MAX_PLAYLIST_PAGES + 2, ids(remote.liked)?.size)
+        assertEquals(ids(remote.liked), keptLiked())
+    }
+
+    @Test
+    fun aRefusedLikeLetsTheNextPageSetTheHeart() {
+        server.paged = true
+        server.hold("more/one")
+        open()
+        until("No continuation") { server.times("more/one") == 1 }
+        val song = Track("one-first-last", "Last")
+        server.refused += "like"
+        ended(started(scopeOf(likes)) { library.toggleLike(song) {} })
+        assertTrue(!likes.isLiked(song.id))
+        server.releaseAll()
+        loaded("remoteJob")
+        assertTrue(likes.isLiked(song.id))
+    }
+
+    @Test
+    fun twoRefusedEditsRestoreTheLastConfirmedState() {
+        openLoaded()
+        val song = Track("new", "New")
+        server.refused += "like"
+        server.hold("like/one")
+        val edits = started(scopeOf(likes)) {
+            library.toggleLike(song) {}
+            library.toggleLike(song) {}
+        }
+        server.releaseAll()
+        ended(edits)
+        assertTrue(!likes.isLiked(song.id))
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isLiked(song.id))
+    }
+
+    @Test
+    fun aFailedLikeCannotUndoANewerDislikeOrLetAPageOverrideIt() {
+        openLoaded()
+        val song = Track("new", "New")
+        server.refused += "like"
+        server.hold("like/one", "dislike/one")
+        val edits = started(scopeOf(likes)) {
+            library.toggleLike(song) {}
+            library.toggleDislike(song, {})
+        }
+        server.release("like/one")
+        until("No dislike") { server.times("dislike/one") == 1 }
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isDisliked(song.id) && !likes.isLiked(song.id))
+        server.releaseAll()
+        ended(edits)
+        likes.accountPage(listOf(song.id))
+        assertTrue(likes.isDisliked(song.id) && !likes.isLiked(song.id))
+    }
+
+    @Test
+    fun aChannelSwitchCancelsTheContinuationAndDropsThePreview() {
+        server.paged = true
+        server.hold("more/one", "liked/two")
+        open()
+        until("No continuation") { server.times("more/one") == 1 }
+        val old = job("remoteJob")!!
+        switchChannel()
+        assertTrue(old.isCancelled)
+        assertNull(remote.likedPreview)
+        server.paged = false
+        server.releaseAll()
+        loaded("remoteJob")
+        ended(listOf(old))
+        assertEquals(listOf("two-first-liked"), ids(remote.liked))
+        assertEquals(listOf("two-first-liked"), keptLiked())
+        assertEquals(setOf("two-first-liked"), likes.onAccount.value)
+    }
+
+    @Test
     fun aSavedSessionReadLateKeepsTheLikedIds() {
         open(signedIn = false)
         model.services.offline.likedIds.set(listOf("kept-liked"))
@@ -504,6 +773,39 @@ class LibraryReloadTest {
         loaded("remoteJob")
         assertEquals(emptySet<String>(), likes.onAccount.value)
         assertEquals(emptyList<String>(), keptLiked())
+    }
+
+    /** The songs disliked here, once what was to be written is. */
+    private fun keptDisliked(): List<String> {
+        val kept = model.services.offline.dislikedIds
+        runBlocking { kept.loaded() }
+        return kept.ids.value
+    }
+
+    @Test
+    fun aDislikeIsKeptUntilItIsTakenBack() {
+        openLoaded()
+        val (a, b, c) = listOf("a", "b", "c").map { Track(it, it) }
+        fun rate(change: () -> Unit) = ended(started(scopeOf(likes)) { change() })
+        for (t in listOf(a, b, c)) rate { library.toggleDislike(t, {}) }
+        assertEquals(setOf("a", "b", "c"), keptDisliked().toSet())
+        rate { library.toggleDislike(a, {}) }
+        rate { library.toggleLike(b) {} }
+        assertEquals(listOf("c"), keptDisliked())
+        switchChannel()
+        assertEquals(emptyList<String>(), keptDisliked())
+        assertTrue(!likes.isDisliked("c"))
+    }
+
+    @Test
+    fun dislikesFromBeforeAreThereAfterAStart() {
+        YtmServices.get(context).offline.dislikedIds.set(listOf("before"))
+        openLoaded()
+        until("The dislike was forgotten") { likes.isDisliked("before") }
+        // Liked since, on another device.
+        likes.accountPage(listOf("before"))
+        assertTrue(!likes.isDisliked("before"))
+        assertEquals(emptyList<String>(), keptDisliked())
     }
 
     @Test
@@ -545,12 +847,18 @@ class LibraryReloadTest {
  * ("one", the account's own, or "two") and [edition]. What it was asked for is in [asked] as
  * "part/channel".
  */
-private class MadeUpServer : Interceptor {
+internal class MadeUpServer : Interceptor {
     val asked = CopyOnWriteArrayList<String>()
 
     /** Parts that are turned down while in here. */
     val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Parts whose request doesn't get through while in here. */
+    val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    @Volatile var paged = false
+    @Volatile var offline = false
+    @Volatile var extraPages = 0
     @Volatile var edition = "first"
 
     private val gates = ConcurrentHashMap<String, CountDownLatch>()
@@ -583,8 +891,14 @@ private class MadeUpServer : Interceptor {
             val gate = gates["$part/$who"]
             asked += "$part/$who"
             gate?.await(10, TimeUnit.SECONDS)
+            if (part in broken) throw UnknownHostException("made up")
         }
+        if (part == "more" && offline) throw java.net.ConnectException()
         val text = when {
+            part == "more" && times("more/$who") <= extraPages -> {
+                val n = times("more/$who")
+                """{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${row("song-$n")}],"continuations":[{"nextContinuationData":{"continuation":"liked-more-$n"}}]}}}"""
+            }
             part != null -> answer(part, "$who $edition")
             request.url.host == "music.youtube.com" && request.url.encodedPath == "/" -> PAGE
             else -> "{}"
@@ -600,11 +914,15 @@ private class MadeUpServer : Interceptor {
     }
 
     private fun part(path: String, body: String): String? = when {
+        path.endsWith("/next") && "one-first-liked" in body -> "lookup"
+        path.endsWith("/like/dislike") -> "dislike"
         path.endsWith("/like/like") || path.endsWith("/like/removelike") -> "like"
+        path.endsWith("/delete_privately_owned_entity") -> "delete " + body.substringAfter("\"entityId\":\"").substringBefore('"')
         !path.endsWith("/browse") -> null
         "4qmFsgIrEhdGRW11c2ljX2xpa2VkX3BsYXlsaXN0cx" in body -> "playlists"
         "4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcx" in body -> "albums"
         "\"VLLM\"" in body -> "liked"
+        "liked-more" in body -> "more"
         "\"FEmusic_library_corpus_artists\"" in body -> "artists"
         "\"FEmusic_history\"" in body -> "history"
         "\"${Uploads.TRACKS}\"" in body -> "uploads"
@@ -615,10 +933,13 @@ private class MadeUpServer : Interceptor {
     /** [from] is the channel and the edition, as in "one first". */
     private fun answer(part: String, from: String): String {
         val id = from.replace(' ', '-')
+        val next = if (paged) ""","continuations":[{"nextContinuationData":{"continuation":"liked-more"}}]""" else ""
         return when (part) {
+            "lookup" -> """{"playerOverlays":{"playerOverlayRenderer":{"actions":[{"likeButtonRenderer":{"target":{"videoId":"one-first-liked"},"likeStatus":"INDIFFERENT"}}]}}}"""
+            "more" -> """{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${row("$id-liked")},${row("$id-last")}]}}}"""
             "liked" -> """{"contents":{"twoColumnBrowseResultsRenderer":{""" +
                 tabs("""{"musicResponsiveHeaderRenderer":{"title":${runs("Liked Music")}}}""") +
-                ""","secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{"contents":[${row("$id-liked")}]}}]}}}}}"""
+                ""","secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{"contents":[${row("$id-liked")}]$next}}]}}}}}"""
             "playlists", "albums" -> """{"continuationContents":{"sectionListContinuation":{"contents":[""" +
                 """{"gridRenderer":{"items":[${card("$from ${part.removeSuffix("s")}")}]}}]}}}"""
             "uploads" -> """{"contents":{"singleColumnBrowseResultsRenderer":{""" +

@@ -11,6 +11,7 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,6 +48,8 @@ sealed interface Route {
     data object Charts : Route
     /** The liked songs: the phone's, or the account's while signed in. */
     data object Liked : Route
+    /** Every downloaded song, as a playlist. */
+    data object Downloads : Route
     /** What was played lately. */
     data object History : Route
     /** The listening statistics, and a look back on one year of them. */
@@ -273,6 +276,7 @@ fun routeForMore(ref: BrowseRef, title: String, artist: Link?): Route = when {
     ref.browseId in GRIDS -> Route.Releases(ref, null, title)
     ref.browseId.startsWith("UC") && ref.params == null -> Route.Artist(ref.browseId, title)
     ref.browseId.startsWith("MPRE") -> Route.Album(ref.browseId, title)
+    isLibraryArtist(ref.browseId) -> Route.Playlist(ref.browseId, title, artist = artist)
     ref.browseId.startsWith("VL") || ref.pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> Route.Playlist(ref.browseId.removePrefix("VL"), title, artist = artist)
     ref.browseId.startsWith("MPAD") || ref.pageType == "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY" -> Route.Releases(ref, artist, title)
     else -> Route.Browse(ref, title)
@@ -298,6 +302,7 @@ internal object RouteCodec {
         is Route.Cards -> null
         Route.Charts -> obj("charts") {}
         Route.Liked -> obj("liked") {}
+        Route.Downloads -> obj("downloads") {}
         Route.History -> obj("history") {}
         Route.Stats -> obj("stats") {}
         Route.Forgotten -> obj("forgotten") {}
@@ -325,6 +330,7 @@ internal object RouteCodec {
             )
             "charts" -> Route.Charts
             "liked" -> Route.Liked
+            "downloads" -> Route.Downloads
             "history" -> Route.History
             "stats" -> Route.Stats
             "forgotten" -> Route.Forgotten

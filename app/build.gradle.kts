@@ -9,7 +9,7 @@ plugins {
 }
 
 // The phone app's own version, apart from the desktop app's.
-val appVersion = "0.0.2"
+val appVersion = "0.0.3"
 
 // Keep the default release small, but allow a separate APK for 32-bit ARM phones.
 val releaseAbi = providers.gradleProperty("aeriAbi").orElse("arm64-v8a").get()

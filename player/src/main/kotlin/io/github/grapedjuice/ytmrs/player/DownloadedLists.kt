@@ -215,6 +215,10 @@ class LikedIds(path: () -> File) {
 
     fun put(id: String, liked: Boolean) = change { l -> if (liked) listOf(id) + (l - id) else l - id }
 
+    fun add(ids: Collection<String>) = change { l -> (ids + l).distinct() }
+
+    fun remove(ids: Set<String>) = change { l -> l.filter { it !in ids } }
+
     /** Another account: its likes are others. */
     fun clear() = change { emptyList() }
 }

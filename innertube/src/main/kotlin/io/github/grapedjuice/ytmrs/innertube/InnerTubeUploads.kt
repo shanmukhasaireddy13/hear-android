@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import okio.BufferedSink
 import java.io.IOException
 import java.io.InputStream
@@ -239,16 +240,34 @@ private sealed interface Received {
 private suspend fun InnerTube.startUpload(who: Who, file: SongFile): HttpUrl {
     // As it is, not percent-encoded, as the website sends it.
     val body = "filename=${UploadRules.clean(file.name)}".toByteArray().toRequestBody()
-    val headers = upload(who, file, "start", body, ANSWER_MS) { s -> START.newBuilder().addQueryParameter("authuser", s.sessionIndex.toString()).build() }
-    // The cookies go there too: only to Google.
-    return headers["X-Goog-Upload-URL"]?.toHttpUrlOrNull()?.takeIf { url -> url.isHttps && HOSTS.any { url.host == it || url.host.endsWith(".$it") } }
+    val headers = upload(who, file.size, "start", body, ANSWER_MS) { s -> START.newBuilder().addQueryParameter("authuser", s.sessionIndex.toString()).build() }
+    return whereTo(headers)
+}
+
+/** The address an announced upload goes to. The cookies go there too: only to Google. */
+private fun whereTo(headers: Headers): HttpUrl =
+    headers["X-Goog-Upload-URL"]?.toHttpUrlOrNull()?.takeIf { url -> url.isHttps && HOSTS.any { url.host == it || url.host.endsWith(".$it") } }
         ?: throw UploadRefused()
+
+private val COVER_START = "https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail".toHttpUrl()
+
+/** How long sending a cover may take: it is small. */
+private const val COVER_MS = 60_000L
+
+/** Uploads [jpeg], a square picture, for the playlist [playlistId] of [who]; the id to set it by ([PlaylistEdit.coverBody]). */
+internal suspend fun InnerTube.uploadPlaylistCover(who: Who, playlistId: String, jpeg: ByteArray): String {
+    val size = jpeg.size.toLong()
+    val page = "https://music.youtube.com/playlist?list=${playlistId.removePrefix("VL")}"
+    val to = whereTo(upload(who, size, "start", ByteArray(0).toRequestBody(), ANSWER_MS, referer = page) { COVER_START })
+    var answer = ""
+    upload(who, size, "upload, finalize", jpeg.toRequestBody(), COVER_MS, offset = 0, referer = page, read = { answer = it.wholeText() }) { to }
+    return runCatching { InnerTube.json.parseToJsonElement(answer)["encryptedBlobId"].str }.getOrNull() ?: throw UploadRefused()
 }
 
 /** Asks how much of [file] has arrived at [url]. An error that passes is thrown, to ask again later. */
 private suspend fun InnerTube.received(who: Who, url: HttpUrl, file: SongFile): Received {
     val headers = try {
-        upload(who, file, "query", ByteArray(0).toRequestBody(), ANSWER_MS) { url }
+        upload(who, file.size, "query", ByteArray(0).toRequestBody(), ANSWER_MS) { url }
     } catch (e: ApiError) {
         if (passes(e)) throw e
         return Received.Unknown(e)
@@ -263,32 +282,37 @@ private suspend fun InnerTube.received(who: Who, url: HttpUrl, file: SongFile): 
 
 /** Sends [file] to [url], from the byte [from] on. */
 private suspend fun InnerTube.sendFile(who: Who, url: HttpUrl, file: SongFile, from: Long, onProgress: (Long) -> Unit) {
-    upload(who, file, "upload, finalize", SongBody(file, from, onProgress), timeoutMs = null, offset = from) { url }
+    upload(who, file.size, "upload, finalize", SongBody(file, from, onProgress), timeoutMs = null, offset = from) { url }
 }
 
-/** One request of an upload; its answer's headers. */
+/** One request of an upload of [size] bytes; its answer's headers. [read] gets the body of one that went well. */
 private suspend fun InnerTube.upload(
     who: Who,
-    file: SongFile,
+    size: Long,
     command: String,
     body: RequestBody,
     timeoutMs: Long?,
     offset: Long? = null,
+    referer: String? = null,
+    read: (ResponseBody) -> Unit = {},
     url: (Session) -> HttpUrl,
 ): Headers {
     val (b, session) = requestAsWho(who)
     b.url(url(session))
         .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
         .header("X-Goog-Upload-Protocol", "resumable")
-        .header("X-Goog-Upload-Header-Content-Length", file.size.toString())
+        .header("X-Goog-Upload-Header-Content-Length", size.toString())
         .header("X-Goog-Upload-Command", command)
     if (offset != null) b.header("X-Goog-Upload-Offset", offset.toString())
-    uploadHttp.newCall(b.post(body).build()).await(timeoutMs).use { resp ->
+    if (referer != null) b.header("Referer", referer)
+    val call = uploadHttp.newCall(b.post(body).build())
+    call.await(timeoutMs).use { resp ->
         keep(resp.headers("Set-Cookie"), session)
         if (!resp.isSuccessful) {
             if (resp.code == 401 || resp.code in 300..399) signedOutSeen = true
             throw ApiError(resp.code, "")
         }
+        call.reading { read(resp.body) }
         return resp.headers
     }
 }

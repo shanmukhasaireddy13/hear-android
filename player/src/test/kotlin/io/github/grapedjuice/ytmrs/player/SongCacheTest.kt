@@ -72,6 +72,26 @@ class SongCacheTest {
         assertNull(SongCopies.whole(cache(1000, "Play", 1000), "song|sources|home/42"))
     }
 
+    private fun noted(m: ContentMetadataMutations) = DefaultContentMetadata().copyWithMutationsApplied(m)
+
+    private fun old(source: Source, figure: String = "-3.5") =
+        ContentMetadataMutations().set(SongCopies.SOURCE, source.name).set(SongCopies.LOUDNESS, figure)
+
+    @Test fun `an old figure of the web player is corrected`() {
+        assertEquals(3.5f, SongCopies.loudness(noted(old(Source.WebMusicSignedIn))))
+        assertEquals(-3.5f, SongCopies.loudness(noted(old(Source.VisionOs))))
+        assertNull(SongCopies.loudness(noted(old(Source.WebMusicSignedIn, ""))))
+    }
+
+    @Test fun `a new figure is not shifted`() {
+        val m = ContentMetadataMutations().set(SongCopies.SOURCE, Source.WebMusicSignedIn.name)
+        assertEquals(-3.5f, SongCopies.loudness(noted(SongCopies.noteLoudness(m, -3.5f))))
+        assertNull(SongCopies.loudness(noted(SongCopies.noteLoudness(m, null))))
+        // Noted anew over an old figure.
+        val again = noted(old(Source.WebMusicSignedIn)).copyWithMutationsApplied(SongCopies.noteLoudness(ContentMetadataMutations(), 2f))
+        assertEquals(2f, SongCopies.loudness(again))
+    }
+
     @Test fun `a copy does for the quality wanted or a lower one`() {
         val saver = SongCopy("s", 249, 1, Want.Saver)
         val play = SongCopy("p", 251, 2, Want.Play)

@@ -145,7 +145,7 @@ data class KeptLyrics(
     val version: Int,
 ) {
     /** Whether nobody has to be asked again at [now]. [shown]: which of a song's lyrics are on screen. */
-    fun good(now: Long, shown: (String, LyricsSet) -> Lyrics? = { _, set -> set.best }): Boolean = young(now) && current(shown)
+    fun good(now: Long, shown: (String, LyricsSet) -> Lyrics? = { _, set -> set.best }): Boolean = young(now) && !set.incomplete && current(shown)
 
     /** Whether they can still be shown at [now]: those of an older version too, until there is something newer. */
     fun young(now: Long): Boolean = version in 1..VERSION && now - saved < if (set.sources.isEmpty()) NONE_S else FOUND_S
@@ -174,6 +174,12 @@ data class KeptLyrics(
 interface LyricsCache {
     fun get(videoId: String): LyricsSet?
     fun put(videoId: String, set: LyricsSet)
+
+    /**
+     * Keeps what there is of a song's lyrics while a source did not answer. [get] doesn't give it,
+     * so the song is asked for again.
+     */
+    fun putPart(videoId: String, set: LyricsSet) = Unit
 }
 
 /** The last few songs' lyrics, in memory. */

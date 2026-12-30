@@ -139,6 +139,8 @@ class UploadsTest {
         assertFalse(UploadRows(UploadList(), arrivals).busy)
         // Put away, it takes no row.
         assertEquals(0, UploadRows(UploadList(), arrivals.hide()).size)
+        // Songs being deleted have a card of their own.
+        assertEquals(5, UploadRows(failed("a", "b"), arrivals, Deletion(2)).size)
     }
 
     @Test

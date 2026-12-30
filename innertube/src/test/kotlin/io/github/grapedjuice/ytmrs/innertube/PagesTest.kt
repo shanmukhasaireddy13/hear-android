@@ -1,8 +1,16 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -168,6 +176,10 @@ class PagesTest {
         assertEquals(125L, c("عدد الأغاني: 125"))
         assertEquals(1046L, c("1.046 Titel"))
         assertEquals(39L, c("2,1 Mio. Aufrufe", " • ", "39 Titel", " • ", "2 Stunden"))
+        // Thousands grouped by a comma, or by a space that doesn't break.
+        assertEquals(1700L, c("1,700 songs"))
+        assertEquals(1700L, c("1\u00a0700 titres"))
+        assertEquals(1700L, c("1\u202f700 titres"))
     }
 
     @Test
@@ -292,6 +304,73 @@ class PagesTest {
         val artist = PageParse.artist(fixture("artist"), "x")!!
         assertEquals(ArtistShelfKind.Albums, artist.shelves[0].kind)
         assertEquals(ArtistShelfKind.Singles, artist.shelves[1].kind)
+    }
+
+    private fun sections(inner: String, header: String = "{}") =
+        """{"header":$header,"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[$inner]}}}}]}}}"""
+
+    @Test
+    fun theArtistsSongsFromYourLibraryAreAShelfOfTheirOwn() {
+        fun song(id: String) = """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Song $id"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"$id"}}}}"""
+        fun shelf(title: String, cards: String) =
+            """{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[$title]}}},"contents":[$cards]}}"""
+        // An album saved there comes among the songs: first, it doesn't make the shelf one of their releases.
+        val album = """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Record"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_1","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ALBUM"}}}}}}"""
+        // Known by where its title leads, whatever the language.
+        val mine = """{"text":"Aus deiner Mediathek","navigationEndpoint":{"browseEndpoint":{"browseId":"MPLAUCa","params":"ggMCCAI%3D"}}}"""
+        val header = """{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Ann"}]}}}"""
+        val a = PageParse.artist(json(sections("${shelf("""{"text":"Videos"}""", song("v"))},${shelf(mine, "$album,${song("a")},${song("b")}")}", header)), "UCa")!!
+        assertEquals(listOf(ArtistShelfKind.Videos, ArtistShelfKind.Library), a.shelves.map { it.kind })
+        val shelf = a.shelf(ArtistShelfKind.Library)!!
+        assertEquals("Aus deiner Mediathek", shelf.title)
+        assertEquals(Target.Album("MPREb_1"), shelf.cards.first().target)
+        assertEquals(listOf("a", "b"), shelf.cards.drop(1).map { (it.target as Target.Song).track.id })
+        assertEquals("MPLAUCa", shelf.more?.browseId)
+        // Signed out there is none.
+        assertNull(PageParse.artist(fixture("artist"), "x")!!.shelf(ArtistShelfKind.Library))
+    }
+
+    @Test
+    fun allOfAnArtistsSongsInTheLibraryAreReadAsAPlaylist() {
+        fun row(id: String) =
+            """{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song $id","navigationEndpoint":{"watchEndpoint":{"videoId":"$id"}}}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"3:45"}]}}}]}}"""
+        val shuffle = """{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Shuffle all"}]}}}],"navigationEndpoint":{"watchPlaylistEndpoint":{"playlistId":"MLCT"}}}}"""
+        val next = """"continuations":[{"nextContinuationData":{"continuation":"PAGE2"}}]"""
+        val header = """{"musicHeaderRenderer":{"title":{"runs":[{"text":"Ann"}]}}}"""
+        val asked = mutableListOf<JsonElement>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val answer = if (req.url.encodedPath == "/") {
+                "\"INNERTUBE_CONTEXT_GL\":\"US\",\"VISITOR_DATA\":\"VIS\",\"INNERTUBE_CLIENT_VERSION\":\"1.20260101.00.00\""
+            } else {
+                val body = json(Buffer().also { req.body!!.writeTo(it) }.readUtf8())
+                asked += body
+                if (body["continuation"].str == "PAGE2") """{"continuationContents":{"musicShelfContinuation":{"contents":[${row("c")}]}}}"""
+                else sections("""{"musicShelfRenderer":{"contents":[$shuffle,${row("a")},${row("b")}],$next}}""", header)
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("").body(answer.toResponseBody("text/plain".toMediaType())).build()
+        }.build()
+        val api = InnerTube(client)
+        // Only an account has a library.
+        assertFailsWith<NotSignedIn> { runBlocking { api.playlist("MPLAUCa") } }
+        assertTrue(asked.isEmpty())
+        api.account = Session("SAPISID=abc123", visitorData = "V")
+        val first = runBlocking { api.playlistStart("MPLAUCa") }
+        // How many there are isn't known from the first page: taken for all of them, it would cut the list short.
+        assertNull(first.count)
+        val p = runBlocking { api.playlist("MPLAUCa") }
+        // Asked for by its own id, not as a "VL" playlist.
+        assertEquals("MPLAUCa", asked[0]["browseId"].str)
+        assertEquals("MPLAUCa", p.id)
+        assertEquals("Ann", p.title)
+        assertEquals(listOf(Link("Ann", "UCa")), p.owners)
+        assertEquals(listOf("a", "b", "c"), p.tracks.map { it.id })
+        assertEquals(3L, p.count)
+        assertEquals(675, p.durationSec)
+        assertTrue(!p.owned)
+        // None there: an empty list. No page at all is an error.
+        assertEquals(0L, PageParse.libraryArtist(json(sections("", header)), "MPLAUCa")?.count)
+        assertNull(PageParse.libraryArtist(json("{}"), "MPLAUCa"))
     }
 
     // ------------------------------------------------------------------ up next

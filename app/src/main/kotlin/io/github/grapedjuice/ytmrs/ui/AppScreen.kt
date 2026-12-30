@@ -248,7 +248,20 @@ internal fun AppLook(model: AppModel, state: PlayerState, content: @Composable (
                 val art = tintArt ?: return@LaunchedEffect
                 coverColors[art]?.let { model.look.keepCover(LastCover(art, it)) }
             }
-            WithCoverArt(tintArt) { YtmTheme(remember(colors, spec) { Palette.tokens(colors, spec) }, content) }
+            // The still cover whose colors have come all the way in: a moving one's wait for that, as a fade that
+            // begins in the middle of another one jumps.
+            var settled by remember { mutableStateOf(tintArt) }
+            LaunchedEffect(tintArt) {
+                if (settled == tintArt) return@LaunchedEffect
+                if (settled != null) delay(motion.fade(1100) + 150L)
+                settled = tintArt
+            }
+            // While the cover moves, its first frame has the say, but not over one accent for every cover or the wallpaper's colors.
+            val frame = ClipColors.frame?.takeIf {
+                it.clip.artwork == tintArt && it.clip.artwork == settled && !hidden && spec.accent == null && spec.wallpaper == null
+            }
+            val shown = if (frame != null) frame.colors else colors
+            WithCoverArt(frame ?: tintArt) { YtmTheme(remember(shown, spec) { Palette.tokens(shown, spec) }, content) }
         }
     }
 }
@@ -381,9 +394,17 @@ private fun AppContent(model: AppModel, player: PlayerController, state: PlayerS
                             .nestedScroll(hideScroll)
                             .glassSource(glass?.pages)
                     ) {
-                        // At a tab's first page: Back clears a search, then goes to Home.
+                        // At a tab's first page: Back goes from one kind of result to all of them, then clears the search, then goes to Home.
                         val rootBack: () -> Unit = {
-                            if (nav.tab == Tab.Search && model.searched.value != null) model.clearResults() else nav.select(Tab.Home)
+                            val searched = model.searched.value
+                            when {
+                                nav.tab != Tab.Search || searched == null -> nav.select(Tab.Home)
+                                backToAll(model.searchField.text.toString(), searched, model.searchTabs.shown.value.scope, model.filter.value) -> {
+                                    model.setFilter(SearchFilter.All)
+                                    searchList.requestScrollToItem(0)
+                                }
+                                else -> model.clearResults()
+                            }
                         }
                         PageHost(nav, ui, rootBack) { e ->
                             CompositionLocalProvider(LocalStepsPage provides e.key) {

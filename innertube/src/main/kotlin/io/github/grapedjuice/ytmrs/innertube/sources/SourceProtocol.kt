@@ -78,6 +78,16 @@ internal fun flag(v: JsonElement?): Boolean? {
 /** A short word for a codec or container ("flac"), or nothing if it isn't one. */
 internal fun hint(s: String?): String? = s?.let(::asciiLower)?.takeIf { it.length <= 16 && it.all { c -> c in 'a'..'z' || c in '0'..'9' || c in "-_." } }
 
+/** One of the qualities a source says it has its audio in, for the user to pick from. */
+data class SourceQuality(
+    /** What it's asked with. */
+    val value: String,
+    /** What the source calls it, to show. */
+    val label: String,
+    /** Whether it's the one the source gives when nobody picked. */
+    val default: Boolean,
+)
+
 /** What a source says of itself. */
 internal data class Manifest(
     val id: String,
@@ -87,9 +97,29 @@ internal data class Manifest(
     /** Its settings and their defaults, which go along with a search and a `/stream`. */
     val settings: List<Pair<String, String>>,
     val allowDownloads: Boolean,
+    /** What its setting for the quality can be, if it says. */
+    val qualities: List<SourceQuality> = emptyList(),
 ) {
-    /** What goes along: the settings, and the quality where it has none of its own for that, which some won't answer without. */
-    fun along(): List<Pair<String, String>> = if (settings.any { asciiLower(it.first) == "quality" }) settings else settings + ("quality" to "LOSSLESS")
+    /**
+     * What goes along: the settings, and the quality where it has none of its own for that, which some won't
+     * answer without. The one [picked] goes in its place, while the source still has it.
+     */
+    fun along(picked: String? = null): List<Pair<String, String>> {
+        val quality = picked?.takeIf { p -> qualities.any { it.value == p } }
+        if (settings.none { isQuality(it.first) }) return settings + ("quality" to (quality ?: "LOSSLESS"))
+        return if (quality == null) settings else settings.map { if (isQuality(it.first)) it.first to quality else it }
+    }
+}
+
+private fun isQuality(key: String) = asciiLower(key) == "quality"
+
+/** The choices of the setting [v], each with a name or only a value. One too long to be a word for a quality is left out. */
+private fun qualities(v: JsonElement?): List<SourceQuality> {
+    val default = text(v, "default")
+    return v["options"].items.mapNotNull { o ->
+        val value = (text(o, "value") ?: (o as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim())?.takeIf { it.length in 1..64 } ?: return@mapNotNull null
+        SourceQuality(value, shown(text(o, "label").orEmpty(), 60).ifEmpty { shown(value, 60) }, value == default)
+    }.distinctBy { it.value }.take(16)
 }
 
 /** Reads `manifest.json`. Throws [AddFailed]. */
@@ -112,7 +142,8 @@ internal fun parseManifest(v: JsonElement?): Manifest {
         (k to d).takeIf { k != "q" && k != "title" && k != "artist" }
     }.take(16)
     val downloads = v["allowDownloads"].let { if (it == null || it is JsonNull) true else flag(it) ?: false }
-    return Manifest(id, shown(text(v, "name").orEmpty(), 60).ifEmpty { id }, has("stream"), settings, downloads)
+    val qualities = qualities(v["settings"].items.firstOrNull { s -> text(s, "key")?.let(::isQuality) == true })
+    return Manifest(id, shown(text(v, "name").orEmpty(), 60).ifEmpty { id }, has("stream"), settings, downloads, qualities)
 }
 
 /** A track a search found for the song. */

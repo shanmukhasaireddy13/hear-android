@@ -81,8 +81,10 @@ import io.github.grapedjuice.ytmrs.ui.glass.GLASS_GONE
 import io.github.grapedjuice.ytmrs.ui.glass.GlassMini
 import io.github.grapedjuice.ytmrs.ui.glass.glassFilled
 import io.github.grapedjuice.ytmrs.ui.glass.isGlass
+import io.github.grapedjuice.ytmrs.ui.sharedTouches
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 
 /**
  * Where the player's parts are, as they were laid out, and from that where its one shape is right
@@ -184,6 +186,7 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
         withFrameNanos {}
         geo.screenCorner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) cornerOf(view) else 0f
     }
+    LaunchedEffect(ui, geo) { snapshotFlow { geo.bigCover.width.roundToInt() }.collect { ui.coverSide = it } }
     val awake = ui.npAwake
     val kept = rememberKept(loaded = state.mediaId != null, idle = idle)
     val there = awake || kept
@@ -247,7 +250,8 @@ internal fun PlayerSheet(ui: Ui, state: PlayerState, queue: QueueView, geo: Play
             ) { MiniPlayer(state, queue, ui, geo) }
         }
         if (swipe != null) {
-            PlacedWhile({ flying }) { CoverStage(ui, state, queue, geo, swipe, awake) }
+            // A moving cover is a view, which would keep the swipe under it from its touches.
+            PlacedWhile({ flying }, Modifier.sharedTouches(Unit) {}) { CoverStage(ui, state, queue, geo, swipe, awake, ui.coverClip) }
         }
     }
 }

@@ -139,6 +139,7 @@ internal fun nextRepeatMode(mode: Int): Int = when (mode) {
 private fun startRadioInPlace(player: Player, services: YtmServices, controls: ServiceControls) {
     val item = player.currentMediaItem ?: return
     if (item.uploaded || !services.online.value) return
+    QueueStarts.next()
     services.jam.queueReplaced()
     services.queueSettings.source.value = PlaySource(SourceKind.Radio, item.toTrack().title)
     val origins = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).origin }

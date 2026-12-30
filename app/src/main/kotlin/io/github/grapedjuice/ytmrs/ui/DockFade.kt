@@ -50,6 +50,6 @@ internal fun dockFoot(): Dp = WindowInsets.navigationBars.asPaddingValues().calc
 internal val Route.fadesItself: Boolean
     get() = when (this) {
         is Route.Root -> tab == Tab.Library
-        is Route.Album, is Route.Playlist, is Route.Artist, Route.Liked, Route.Forgotten, is Route.LocalPlaylist -> true
+        is Route.Album, is Route.Playlist, is Route.Artist, Route.Liked, Route.Downloads, Route.Forgotten, is Route.LocalPlaylist -> true
         else -> false
     }

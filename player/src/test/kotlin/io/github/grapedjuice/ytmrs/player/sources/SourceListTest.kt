@@ -77,7 +77,7 @@ class SourceListTest {
 
     @Test fun aSourceThatWaitedForItsAddressIsBackAsItWas() = runBlocking<Unit> {
         val at = File(tmp.root, "sources_waiting.json")
-        val box = WaitingSource("Box", "box.example", enabled = false, allowDownloads = true, place = 1)
+        val box = WaitingSource("Box", "box.example", enabled = false, allowDownloads = true, place = 1, quality = "low")
         val other = WaitingSource("Other", "other.example", enabled = true, allowDownloads = false, place = 9)
         at.writeText(TrackJson.write(WaitingSource.write(listOf(box, other))))
         val vault = Vault()
@@ -88,7 +88,7 @@ class SourceListTest {
         // Typed in as a new one: it is known by its name and host.
         val typed = UserSource("https://box.example/k1", "Box", "box", enabled = true)
         assertTrue(list.add(typed))
-        assertEquals(listOf(source(1), typed.copy(enabled = false, allowDownloads = true), source(2)), list.list.value)
+        assertEquals(listOf(source(1), typed.copy(enabled = false, allowDownloads = true, quality = "low"), source(2)), list.list.value)
         assertEquals(listOf(other), list.waiting.value)
 
         // Typed in for the one that waits: it may have moved and changed its name.

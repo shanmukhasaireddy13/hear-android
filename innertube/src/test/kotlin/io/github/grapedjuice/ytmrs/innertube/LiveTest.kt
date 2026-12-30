@@ -43,6 +43,17 @@ class LiveTest {
     }
 
     @Test
+    fun aNameTypedWithOtherSpacesLeadsWithTheArtist() = runBlocking {
+        val results = api.search("new jeans")
+        println("top: ${results.top?.title} (${results.top?.kind}, ${results.top?.target})")
+        println("songs: ${results.songs.take(5).map { "${it.title} - ${it.artistLine}" }}")
+        println("artists: ${results.artists.take(5).map { it.title }}")
+        println("albums: ${results.albums.take(5).map { "${it.title} - ${it.detail}" }}")
+        assertEquals("NewJeans", results.top?.title)
+        assertEquals(Target.Artist("UCxOqS3cYg4FaHbobICo7nFQ"), results.top?.target)
+    }
+
+    @Test
     fun aSongPlaysInRangedChunks() = runBlocking {
         // "Harder, Better, Faster, Stronger".
         val resolved = StreamResolver(api).resolve("JhulBGMA7G4")

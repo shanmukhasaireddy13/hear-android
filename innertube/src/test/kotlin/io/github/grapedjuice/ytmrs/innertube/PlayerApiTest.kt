@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.innertube
 
+import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +84,36 @@ class PlayerApiTest {
         assertEquals(182_000L, aac.durationMs)
         // A format without a URL is skipped.
         assertNull(PlayerApi.pickAudio(parse("""{"streamingData":{"adaptiveFormats":[{"itag":140,"contentLength":"1"}]}}"""), Want.Play, "ua"))
+    }
+
+    @Test
+    fun loudnessIsTheSameWhicheverClientAnswered() {
+        fun answer(db: Double, target: Int) = parse(
+            """{"streamingData":{"adaptiveFormats":[{"itag":251,"loudnessDb":$db,"trackAbsoluteLoudnessLkfs":-3.52}]},
+            "playerConfig":{"audioConfig":{"loudnessTargetLkfs":$target}}}""",
+        )
+        fun of(resp: JsonElement) = PlayerApi.loudness(resp, PlayerApi.formats(resp).single())!!
+        val visionos = of(answer(10.48, -14))
+        assertEquals(10.48f, visionos, 0.001f)
+        assertEquals(visionos, of(answer(3.48, -7)))
+    }
+
+    @Test
+    fun loudnessFallsBackInOrder() {
+        fun of(format: String, audio: String) =
+            PlayerApi.loudness(parse("""{"playerConfig":{"audioConfig":{$audio}}}"""), parse("{$format}"))
+        val track = """"trackAbsoluteLoudnessLkfs":-9,"perceptualLoudnessDb":-10"""
+        // The format's absolute figure, before everything else.
+        assertEquals(6f, of(""""trackAbsoluteLoudnessLkfs":-8,"loudnessDb":1""", """"loudnessTargetLkfs":-7,$track"""))
+        // Its own figure, against the response's target, -14 when it names none.
+        assertEquals(8f, of(""""loudnessDb":1""", """"loudnessTargetLkfs":-7,$track"""))
+        assertEquals(1f, of(""""loudnessDb":1""", track))
+        // The track's absolute figure, then its perceptual one, whatever the target.
+        assertEquals(5f, of("", """"loudnessTargetLkfs":-7,$track"""))
+        assertEquals(4f, of("", """"loudnessTargetLkfs":-7,"perceptualLoudnessDb":-10"""))
+        assertEquals(4f, of("", """"perceptualLoudnessDb":-10"""))
+        assertNull(of("", """"loudnessTargetLkfs":-7"""))
+        assertNull(PlayerApi.loudness(parse("{}"), null))
     }
 
     @Test

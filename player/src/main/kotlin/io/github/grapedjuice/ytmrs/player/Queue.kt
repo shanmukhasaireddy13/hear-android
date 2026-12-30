@@ -42,6 +42,25 @@ object QueuePlan {
         return kept to before.coerceAtMost(kept.size - 1)
     }
 
+    /**
+     * Whether a queue still takes the rest of a list: [started] is the [latest] start, and songs
+     * it put in are still there ([marks] has each item's start). Something can replace the queue
+     * without a start here (Undo, another device).
+     */
+    fun takesRest(started: Int, latest: Int, marks: List<Int>): Boolean = started == latest && started in marks
+
+    /**
+     * Where the rest of a list goes, in a queue whose songs have [origins] and that plays the one
+     * at [current]: after the list's own songs and the person's added ones, before the autoplay
+     * songs at the end, and in any case after the added ones that play next.
+     */
+    fun restAt(origins: List<Origin>, current: Int): Int {
+        var next = current + 1
+        while (next < origins.size && origins[next] == Origin.User) next++
+        val listEnd = origins.indexOfLast { it != Origin.Auto } + 1
+        return maxOf(next, listEnd).coerceIn(0, origins.size)
+    }
+
     /** The list indices after the current one, in play order. */
     fun upcoming(q: QueueList): List<Int> {
         if (q.size == 0 || q.currentIndex < 0) return emptyList()
@@ -138,6 +157,20 @@ object QueuePlan {
         val now = if (shifted >= to) shifted + 1 else shifted
         return if (now < to) now + 1 else now
     }
+}
+
+/**
+ * Numbers what is started to play in the queue's place, and the batches of songs added to it
+ * afterwards ([PlayerController.addRest]). One count for the process, on the main thread.
+ */
+internal object QueueStarts {
+    var last = 0
+        private set
+    private var rests = 0
+
+    fun next(): Int = ++last
+
+    fun nextRest(): Int = ++rests
 }
 
 /** A [QueueList] over a Media3 player. */
@@ -262,7 +295,9 @@ class QueueShuffleOrder(
         fun startOrder(size: Int, first: Int, keep: List<Int>, random: Random = Random.Default): IntArray {
             if (size == 0) return IntArray(0)
             val head = listOf(first) + keep.filter { it != first }
-            val rest = (0 until size).filter { it !in head }.shuffled(random)
+            // A set: a whole long list can be among the added songs.
+            val taken = head.toHashSet()
+            val rest = (0 until size).filter { it !in taken }.shuffled(random)
             return (head + rest).toIntArray()
         }
 

@@ -348,8 +348,16 @@ class CastServerTest {
             gate.countDown()
             held.forEach { it.use { response -> assertEquals(100_000, response.body!!.bytes().size) } }
         }
-        // Their places are free again once they are done.
-        get(server.url("a")).use { assertEquals(200, it.code) }
+        // Their places are free again once they are done. The server gives a place back only after
+        // the connection is closed, which can be a moment after the last byte has arrived here, so
+        // this asks until it is answered.
+        val started = System.nanoTime()
+        var code = 0
+        while (code != 200 && System.nanoTime() - started < 10_000_000_000L) {
+            code = get(server.url("a")).use { it.code }
+            if (code != 200) Thread.sleep(20)
+        }
+        assertEquals(200, code)
     }
 
     @Test

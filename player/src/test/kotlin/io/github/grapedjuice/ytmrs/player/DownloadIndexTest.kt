@@ -4,6 +4,7 @@ import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
+import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -60,6 +61,48 @@ class DownloadIndexTest {
         assertEquals(listOf("v1" to other), list.map { it.id to it.song })
         // Downloaded again with no song: its own audio.
         assertNull(DownloadsJson.finish(list, "v1", "audio/webm", 3_000, 1f)[0].song)
+    }
+
+    /** An entry as it was saved before the figure said what it is against. */
+    private fun old(size: Long, facts: String = "", duration: String = ""","duration":200""") =
+        TrackJson.read("""[{"track":{"id":"a1","title":"First"$duration},"at":1,"size":$size$facts}]""")
+
+    private fun loudnessOf(saved: JsonElement?) = DownloadsJson.decode(saved).single().loudnessDb
+
+    @Test
+    fun anOld256KbpsDownloadIsCorrectedOnce() {
+        // 200 s at 256 kbps.
+        val back = DownloadsJson.decode(old(6_400_000, ""","loudness":-3.5"""))
+        assertEquals(3.5f, back.single().loudnessDb)
+        val again = DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(back))))
+        assertEquals(3.5f, again.single().loudnessDb)
+        assertEquals(back, DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(again)))))
+    }
+
+    @Test
+    fun aNewDownloadIsNotCorrected() {
+        val list = listOf(Downloaded(song, at = 1, size = 6_400_000, loudnessDb = -3.5f))
+        assertEquals(list, DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(list)))))
+    }
+
+    @Test
+    fun otherOldDownloadsAreLeftAlone() {
+        val figure = ""","loudness":-3.5"""
+        // 128 kbps, then 192 exactly.
+        assertEquals(-3.5f, loudnessOf(old(3_200_000, figure)))
+        assertEquals(-3.5f, loudnessOf(old(4_800_000, figure)))
+        assertNull(loudnessOf(old(6_400_000)))
+        assertEquals(-3.5f, loudnessOf(old(6_400_000, figure, duration = "")))
+        assertEquals(-3.5f, loudnessOf(old(0, figure)))
+        // A provider's file.
+        assertEquals(-3.5f, loudnessOf(old(6_400_000, """$figure,"from":"one"""")))
+    }
+
+    @Test
+    fun theLengthOfTheSongInTheFileCounts() {
+        // 100 s of song in 3.2 MB is 256 kbps, though the video asked for is 200 s.
+        val saved = old(3_200_000, ""","loudness":-3.5,"song":{"id":"s1","title":"Song","duration":100}""")
+        assertEquals(3.5f, loudnessOf(saved))
     }
 
     @Test

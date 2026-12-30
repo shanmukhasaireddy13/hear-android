@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.player
 
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.TrackJson
+import io.github.grapedjuice.ytmrs.innertube.bool
 import io.github.grapedjuice.ytmrs.innertube.double
 import io.github.grapedjuice.ytmrs.innertube.get
 import io.github.grapedjuice.ytmrs.innertube.items
@@ -35,17 +36,39 @@ data class Downloaded(
     val mime: String? = null,
     /** Bytes; 0 until the file is complete. */
     val size: Long = 0,
+    /** dB over -14 LUFS. */
     val loudnessDb: Float? = null,
     /** The audio provider its file is from, by its id; null for YouTube's. */
     val from: String? = null,
     /** The song whose audio the file is, when [track] is a music video that has one. */
     val song: Track? = null,
+    /** Smart downloads fetched it by itself, and may take it away again. */
+    val auto: Boolean = false,
 ) {
     val id: String get() = track.id
+
+    /** What its plays and marks can go by: a music video kept as its song plays as that. */
+    val names: List<String> get() = listOfNotNull(track.id, song?.id)
 }
 
 /** [Downloaded] entries as `downloads.json` holds them, newest first. Plain data, no Android. */
 object DownloadsJson {
+    /** Beside "loudness" when it is over -14 LUFS; one saved without it is as the player answered. */
+    private const val BASE = "loudnessBase"
+
+    /**
+     * The figure of an entry saved without [BASE], over -14 LUFS. YouTube's 256 kbps files came
+     * from a player that measures against -7, so theirs is 7 dB short. The format isn't
+     * in this file: a download over 192 kbps on average is taken for one.
+     */
+    private fun unmarkedLoudness(d: Downloaded): Float? {
+        val db = d.loudnessDb ?: return null
+        // The length of the audio in the file.
+        val seconds = (d.song ?: d.track).duration ?: return db
+        val high = d.from == null && seconds > 0 && d.size * 8 > 192_000L * seconds
+        return if (high) db + 7 else db
+    }
+
     fun encode(list: List<Downloaded>): JsonElement = JsonArray(
         list.map { d ->
             buildJsonObject {
@@ -54,16 +77,20 @@ object DownloadsJson {
                 d.listId?.let { put("list", it) }
                 d.mime?.let { put("mime", it) }
                 if (d.size > 0) put("size", d.size)
-                d.loudnessDb?.let { put("loudness", it) }
+                d.loudnessDb?.let {
+                    put("loudness", it)
+                    put(BASE, -14)
+                }
                 d.from?.let { put("from", it) }
                 d.song?.let { put("song", TrackJson.encode(it)) }
+                if (d.auto) put("auto", true)
             }
         },
     )
 
     fun decode(v: JsonElement?): List<Downloaded> = v.items.mapNotNull { e ->
         val track = TrackJson.decode(e["track"]) ?: return@mapNotNull null
-        Downloaded(
+        val d = Downloaded(
             track = track,
             at = e["at"].long ?: 0,
             listId = e["list"].str,
@@ -72,15 +99,21 @@ object DownloadsJson {
             loudnessDb = e["loudness"].double?.toFloat(),
             from = e["from"].str,
             song = TrackJson.decode(e["song"]),
+            auto = e["auto"].bool == true,
         )
+        if (e[BASE] == null) d.copy(loudnessDb = unmarkedLoudness(d)) else d
     }.distinctBy { it.id }.sortedByDescending { it.at }
 
-    /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). */
+    /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). One the listener asked for, before or now, is theirs. */
     fun put(list: List<Downloaded>, d: Downloaded): List<Downloaded> {
         val old = list.firstOrNull { it.id == d.id }
-        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from, song = d.song ?: old.song)
+        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from, song = d.song ?: old.song, auto = d.auto && old.auto)
         return (listOf(merged) + list.filter { it.id != d.id }).sortedByDescending { it.at }
     }
+
+    /** [list] with [ids] as the listener's own: Smart downloads leaves them alone. */
+    fun own(list: List<Downloaded>, ids: Set<String>): List<Downloaded> =
+        list.map { if (it.auto && it.id in ids) it.copy(auto = false) else it }
 
     /** [list] with [id]'s file recorded as complete. */
     fun finish(list: List<Downloaded>, id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null, song: Track? = null): List<Downloaded> =
@@ -152,7 +185,12 @@ class DownloadIndex(path: () -> File) {
         }
     }
 
-    fun add(track: Track, listId: String?, now: Long) = change { DownloadsJson.put(it, Downloaded(track, now, listId)) }
+    fun add(track: Track, listId: String?, now: Long, auto: Boolean = false) = change { DownloadsJson.put(it, Downloaded(track, now, listId, auto = auto)) }
+
+    /** The songs [ids] are the listener's own from now on. */
+    fun own(ids: Set<String>) = whenLoaded { all ->
+        if (all.any { it.auto && it.id in ids }) change { DownloadsJson.own(it, ids) }
+    }
 
     fun finish(id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null, song: Track? = null) =
         change { DownloadsJson.finish(it, id, mime, size, loudnessDb, from, song) }

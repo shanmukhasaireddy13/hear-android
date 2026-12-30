@@ -43,6 +43,8 @@
     <string name="sources_options">Options for %1$s</string>
     <string name="sources_allow_downloads">Allow downloads</string>
     <string name="sources_allow_downloads_detail">Songs you download can come from it, if the source lets them and Download from sources is on.</string>
+    <!-- The quality of a source that didn't say which one it gives by itself. -->
+    <string name="sources_quality_default">The source\'s choice</string>
     <string name="sources_test">Test</string>
     <string name="sources_test_detail">Asks it for one song, as when you play one.</string>
     <string name="sources_answered">This source answered.</string>

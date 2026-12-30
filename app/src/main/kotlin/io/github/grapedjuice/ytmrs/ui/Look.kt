@@ -58,6 +58,10 @@ data class Look(
     val moves: Boolean = false,
     val dimBright: Boolean = false,
     val hideCovers: Boolean = false,
+    /** Off until it is picked: finding a cover's clip sends the song's title, artist and album to Apple Music. */
+    val animatedCovers: Boolean = false,
+    /** Clips are only looked for and loaded on Wi-Fi. */
+    val clipsOnWifi: Boolean = true,
 )
 
 /** The accents to pick from when it is one color everywhere. */
@@ -108,6 +112,8 @@ class LookPrefs(context: Context) {
             moves = prefs.getBoolean(MOVES, false),
             dimBright = prefs.getBoolean(DIM_BRIGHT, false),
             hideCovers = prefs.getBoolean(HIDE_COVERS, false),
+            animatedCovers = prefs.getBoolean(ANIMATED_COVERS, false),
+            clipsOnWifi = prefs.getBoolean(CLIPS_ON_WIFI, true),
         )
     }
 
@@ -137,6 +143,10 @@ class LookPrefs(context: Context) {
     fun setDimBright(on: Boolean) = change { it.copy(dimBright = on) }
 
     fun setHideCovers(on: Boolean) = change { it.copy(hideCovers = on) }
+
+    fun setAnimatedCovers(on: Boolean) = change { it.copy(animatedCovers = on) }
+
+    fun setClipsOnWifi(on: Boolean) = change { it.copy(clipsOnWifi = on) }
 
     private fun change(to: (Look) -> Look) {
         val before = _look.value ?: return
@@ -168,6 +178,8 @@ class LookPrefs(context: Context) {
         putBoolean(MOVES, look.moves)
         putBoolean(DIM_BRIGHT, look.dimBright)
         putBoolean(HIDE_COVERS, look.hideCovers)
+        putBoolean(ANIMATED_COVERS, look.animatedCovers)
+        putBoolean(CLIPS_ON_WIFI, look.clipsOnWifi)
     }
 
     private fun <E : Enum<E>> pick(key: String, all: List<E>): E? = prefs.getString(key, null)?.let { name -> all.firstOrNull { it.name == name } }
@@ -184,6 +196,8 @@ class LookPrefs(context: Context) {
         const val MOVES = "theme_motion"
         const val DIM_BRIGHT = "dim_bright"
         const val HIDE_COVERS = "hide_covers"
+        const val ANIMATED_COVERS = "animated_covers"
+        const val CLIPS_ON_WIFI = "animated_covers_wifi"
     }
 }
 

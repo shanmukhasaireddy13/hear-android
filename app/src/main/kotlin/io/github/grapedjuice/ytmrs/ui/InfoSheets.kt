@@ -164,9 +164,13 @@ fun EditPlaylistSheet(ui: Ui, ask: EditAsk) {
     val name = rememberTextFieldState(ask.title)
     val about = rememberTextFieldState(ask.description)
     var privacy by remember(ask) { mutableStateOf<Privacy?>(null) }
-    val ok = PlaylistOps.cleanName(name.text.toString()).isNotEmpty()
+    var cover by remember(ask) { mutableStateOf<CoverChange?>(null) }
+    var reading by remember(ask) { mutableStateOf(false) }
+    val ok = PlaylistOps.cleanName(name.text.toString()).isNotEmpty() && !reading
     Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = sheetBottom())) {
         SheetTitle(stringResource(R.string.edit_playlist))
+        CoverPick(ui, ask.thumbs, cover, reading, { reading = it }) { cover = it }
+        Spacer(Modifier.height(14.dp))
         EditField(stringResource(R.string.playlist_name), name, singleLine = true, limit = PlaylistOps.MAX_NAME)
         Spacer(Modifier.height(10.dp))
         EditField(stringResource(R.string.edit_playlist_description_hint), about, singleLine = false, limit = DESCRIPTION_MAX)
@@ -192,7 +196,7 @@ fun EditPlaylistSheet(ui: Ui, ask: EditAsk) {
             SheetButton(stringResource(R.string.cancel), filled = false, enabled = true) { ui.closeSheet() }
             SheetButton(stringResource(R.string.save), filled = true, enabled = ok) {
                 ui.closeSheet()
-                ask.done(PlaylistOps.cleanName(name.text.toString()), about.text.toString().trim(), privacy)
+                ask.done(PlaylistOps.cleanName(name.text.toString()), about.text.toString().trim(), privacy, cover)
             }
         }
     }

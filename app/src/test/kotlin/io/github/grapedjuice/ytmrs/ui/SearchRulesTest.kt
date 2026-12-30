@@ -47,6 +47,8 @@ class SearchRulesTest {
         assertNull(SearchRules.target(Route.Settings()))
         assertNull(SearchRules.target(Route.Charts))
         assertNull(SearchRules.target(Route.LocalPlaylist("local-1")))
+        assertNull(SearchRules.target(Route.Playlist("MPLAUC1", "Vance · From your library")))
+        assertEquals(Target.Playlist("PL1"), SearchRules.target(Route.Playlist("PL1", "Mix")))
         assertEquals(Target.Artist("UC1"), SearchRules.target(vance))
     }
 

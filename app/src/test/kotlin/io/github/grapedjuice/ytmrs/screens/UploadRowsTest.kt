@@ -12,6 +12,8 @@ import io.github.grapedjuice.ytmrs.innertube.UploadProblem
 import io.github.grapedjuice.ytmrs.ui.ArrivingNote
 import io.github.grapedjuice.ytmrs.ui.FailedHead
 import io.github.grapedjuice.ytmrs.ui.FailedRow
+import io.github.grapedjuice.ytmrs.ui.DeletingCard
+import io.github.grapedjuice.ytmrs.ui.Deletion
 import io.github.grapedjuice.ytmrs.ui.UploadingCard
 import io.github.grapedjuice.ytmrs.ui.uiFont
 import org.junit.After
@@ -55,6 +57,22 @@ class UploadRowsTest {
         // Five have a row; the sixth on its way is only counted.
         screen.onNodeWithText("Slow Ferry.mp3").assertDoesNotExist()
         screen.onNodeWithText("and 1 more").assertIsDisplayed()
+    }
+
+    @Test
+    fun deletingSaysHowFarItIsAndStops() {
+        val deletion = Deletion(4)
+        var stopped = 0
+        screen.show { Page { item { DeletingCard(deletion) { stopped++ } } } }
+        screen.onNodeWithText("Deleting 1 of 4").assertIsDisplayed()
+        deletion.done.value = 2
+        screen.onNodeWithText("Deleting 3 of 4").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Delete progress").assertRangeInfoEquals(ProgressBarRangeInfo(0.5f, 0f..1f))
+        // The last one is over with a moment before the card goes.
+        deletion.done.value = 4
+        screen.onNodeWithText("Deleting 4 of 4").assertIsDisplayed()
+        screen.onNodeWithText("Stop").performClick()
+        assertEquals(1, stopped)
     }
 
     @Test

@@ -33,21 +33,45 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.SearchScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A search for [query] that found nothing under the chip [filter]: the same words spelled right
- * when they can be told ([corrected] is YouTube Music's own word for it), and the other places to look.
+ * A search for [query] that found nothing in [scope], on YT Music under the chip [filter]: the same words
+ * spelled right when they can be told ([corrected] is YouTube Music's own word for it), and the other places to look.
  */
 @Composable
-internal fun NoMatch(model: AppModel, query: String, filter: SearchFilter, corrected: String?, onSearch: (String) -> Unit) {
+internal fun NoMatch(model: AppModel, query: String, scope: SearchScope, filter: SearchFilter, corrected: String?, onSearch: (String) -> Unit) {
     val ui = LocalUi.current
     val right by produceState(corrected, query, corrected) { value = corrected ?: model.spelling(query) }
+    NoMatchPart(
+        query, scope, filter, right, onSearch,
+        onFilter = model::setFilter,
+        // YT Music with every kind, whichever chip was picked there before.
+        onTab = { if (it == SearchScope.Everywhere) model.setFilter(SearchFilter.All) else model.pickTab(it) },
+        onLibrary = {
+            model.libraryFind.value = query
+            ui.nav.select(Tab.Library)
+        },
+    )
+}
+
+/** [NoMatch] as it is drawn, with the [right] spelling when there is one. */
+@Composable
+internal fun NoMatchPart(
+    query: String, scope: SearchScope, filter: SearchFilter, right: String?,
+    onSearch: (String) -> Unit, onFilter: (SearchFilter) -> Unit, onTab: (SearchScope) -> Unit, onLibrary: () -> Unit,
+) {
+    val title = when (scope) {
+        SearchScope.Everywhere -> R.string.no_results_for
+        SearchScope.Library -> R.string.no_results_in_library
+        SearchScope.Uploads -> R.string.no_results_in_uploads
+    }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp)) {
         Text(
-            stringResource(R.string.no_results_for, query), color = Ytm.text, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            stringResource(title, query), color = Ytm.text, maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = tight(19.sp, FontWeight.ExtraBold, (-0.025).em),
         )
         right?.let { r ->
@@ -56,12 +80,13 @@ internal fun NoMatch(model: AppModel, query: String, filter: SearchFilter, corre
         }
         Label(if (right != null) R.string.or_look_in else R.string.look_in)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (filter != SearchFilter.All) PlaceChip(R.string.look_everywhere) { model.setFilter(SearchFilter.All) }
-            if (filter != SearchFilter.Videos) PlaceChip(R.string.videos) { model.setFilter(SearchFilter.Videos) }
-            if (filter != SearchFilter.Playlists) PlaceChip(R.string.playlists) { model.setFilter(SearchFilter.Playlists) }
-            PlaceChip(R.string.your_library) {
-                model.libraryFind.value = query
-                ui.nav.select(Tab.Library)
+            if (scope != SearchScope.Everywhere) {
+                for (s in SearchScope.entries) if (s != scope) PlaceChip(s.label()) { onTab(s) }
+            } else {
+                if (filter != SearchFilter.All) PlaceChip(R.string.look_everywhere) { onFilter(SearchFilter.All) }
+                if (filter != SearchFilter.Videos) PlaceChip(R.string.videos) { onFilter(SearchFilter.Videos) }
+                if (filter != SearchFilter.Playlists) PlaceChip(R.string.playlists) { onFilter(SearchFilter.Playlists) }
+                PlaceChip(R.string.your_library, onLibrary)
             }
         }
     }
@@ -110,7 +135,10 @@ private fun PlaceChip(label: Int, onClick: () -> Unit) {
     }
 }
 
-/** What [query] was probably meant to be, going by the suggestions for it: those already here from typing it, else asked for once. */
+/**
+ * What [query] was probably meant to be, going by the suggestions for it: those already here from typing it, else
+ * asked for once. Not by past searches, which can have the same mistake in them.
+ */
 private suspend fun AppModel.spelling(query: String): String? {
     val terms = suggestions.value.takeIf { it.query.trim().equals(query.trim(), ignoreCase = true) }?.terms ?: try {
         withContext(Dispatchers.IO) { services.api.searchSuggestions(query).first }
@@ -119,5 +147,5 @@ private suspend fun AppModel.spelling(query: String): String? {
     } catch (_: Exception) {
         return null
     }
-    return Fuzzy.spelled(query, terms.map { it.text })
+    return Fuzzy.spelled(query, terms.filter { it.forget == null }.map { it.text })
 }

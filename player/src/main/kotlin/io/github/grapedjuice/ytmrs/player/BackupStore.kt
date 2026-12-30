@@ -39,16 +39,17 @@ internal interface SettingsFiles {
 internal object BackupSources {
     /** The sources of [list] in their order, with those that wait for their address where they were. */
     fun encode(list: List<UserSource>, waiting: List<WaitingSource> = emptyList()): JsonArray {
-        val all = list.mapTo(ArrayList()) { entry(SourcePrivacy.name(it), SourcePrivacy.host(it), it.enabled, it.allowDownloads, it.url.takeIf(SourcePrivacy::plain)) }
-        for (w in waiting.sortedBy { it.place }) all.add(w.place.coerceIn(0, all.size), entry(w.name, w.host, w.enabled, w.allowDownloads, null))
+        val all = list.mapTo(ArrayList()) { entry(SourcePrivacy.name(it), SourcePrivacy.host(it), it.enabled, it.allowDownloads, SourcePrivacy.quality(it), it.url.takeIf(SourcePrivacy::plain)) }
+        for (w in waiting.sortedBy { it.place }) all.add(w.place.coerceIn(0, all.size), entry(w.name, w.host, w.enabled, w.allowDownloads, w.quality, null))
         return JsonArray(all)
     }
 
-    private fun entry(name: String, host: String, enabled: Boolean, allowDownloads: Boolean, url: String?): JsonObject = buildJsonObject {
+    private fun entry(name: String, host: String, enabled: Boolean, allowDownloads: Boolean, quality: String?, url: String?): JsonObject = buildJsonObject {
         put("name", name)
         put("host", host)
         put("enabled", enabled)
         put("allow_downloads", allowDownloads)
+        if (quality != null) put("quality", quality)
         if (url != null) put("url", url)
     }
 
@@ -64,23 +65,25 @@ internal object BackupSources {
     /**
      * The sources [saved] in a backup joined with the ones [here]: the backup's first, each with
      * its settings and its address, or the one it is known by here, then what only this phone has.
-     * With the sign-ins come [whole] addresses. [waitingHere] had none before.
+     * With the sign-ins come [whole] addresses. [waitingHere] had none before. Where the backup says
+     * no quality, the one picked here stays.
      */
     fun join(saved: JsonElement?, whole: List<UserSource>?, here: List<UserSource>, waitingHere: List<WaitingSource>): Joined {
         val known = (whole.orEmpty() + here).distinctBy { it.url }.toMutableList()
         val missing = ArrayList<WaitingSource>()
         val from = saved.items.mapIndexedNotNull { i, v ->
-            val w = WaitingSource(v["name"].str ?: return@mapIndexedNotNull null, v["host"].str.orEmpty(), v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false, i)
+            val w = WaitingSource(v["name"].str ?: return@mapIndexedNotNull null, v["host"].str.orEmpty(), v["enabled"].bool ?: false, v["allow_downloads"].bool ?: false, i, v["quality"].str)
             val url = v["url"].str
             if (url != null) {
                 known.takeOut { it.url == url }
-                return@mapIndexedNotNull UserSource(url, w.name, w.host, w.enabled, w.allowDownloads)
+                return@mapIndexedNotNull UserSource(url, w.name, w.host, w.enabled, w.allowDownloads, w.quality)
             }
             val s = known.takeOut(w::fits)
             if (s == null) missing += w
-            s?.copy(enabled = w.enabled, allowDownloads = w.allowDownloads)
+            s?.copy(enabled = w.enabled, allowDownloads = w.allowDownloads, quality = w.quality)
         }
-        val list = ((whole ?: from) + here).distinctBy { it.url }
+        val picked = here.associate { it.url to it.quality }
+        val list = ((whole ?: from) + here).distinctBy { it.url }.map { it.copy(quality = it.quality ?: picked[it.url]) }
         // One here may be the same source as one of the backup's, or as one whose address came with it.
         val still = waitingHere.toMutableList()
         for (w in missing) still.takeOut { it == w } ?: still.takeOut { it.name == w.name && it.host == w.host }

@@ -1,17 +1,24 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Privacy
 import io.github.grapedjuice.ytmrs.innertube.Target
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPage
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +47,17 @@ class PlaylistEditor(
     }
 
     private val open = HashMap<String, Open>()
+
+    /**
+     * The turns of the changes to a playlist's details, by playlist: a picture is on its way for a
+     * while, and what is changed in the list doesn't wait for it. They outlast the page.
+     */
+    private val details = HashMap<String, Mutex>()
+
+    private val _covers = MutableStateFlow<Map<String, List<Thumb>>>(emptyMap())
+
+    /** The covers changed here, by playlist: a page opened from a card still knows the one from before. */
+    val covers: StateFlow<Map<String, List<Thumb>>> = _covers.asStateFlow()
 
     /** [id]'s edits, for the page shown now (a page loaded again starts afresh). */
     private fun opened(id: String): Open {
@@ -99,14 +117,22 @@ class PlaylistEditor(
         change(p, edit, 0, onError) { api.moveInPlaylist(id(playlistId), set, next?.setVideoId) }
     }
 
-    /** Renames the playlist and sets its description (and who can see it, when [privacy] is given). */
-    fun edit(playlistId: String, title: String, description: String, privacy: Privacy?, onError: (Int) -> Unit) {
+    /**
+     * Renames the playlist and sets its description (and who can see it, when [privacy] is given),
+     * then changes its picture, when [cover] is given. A picture that fails leaves the rest as saved.
+     * It is sent once what was saved before it is done, picture and all.
+     */
+    fun edit(playlistId: String, title: String, description: String, privacy: Privacy?, cover: CoverChange?, onError: (Int) -> Unit) {
         val src = pages.playlist(id(playlistId))
         val before = (src.state.value as? Load.Ready)?.value
         src.update { p -> p.copy(head = p.head.copy(title = title, description = description.ifBlank { null })) }
+        val turn = details.getOrPut(id(playlistId)) { Mutex() }
         scope.launch {
             try {
-                io { api.editPlaylist(id(playlistId), title, description, privacy) }
+                turn.withLock {
+                    io { api.editPlaylist(id(playlistId), title, description, privacy) }
+                    if (cover != null) changeCover(id(playlistId), cover, onError)
+                }
                 library.reloadPlaylists()
             } catch (e: CancellationException) {
                 throw e
@@ -114,6 +140,30 @@ class PlaylistEditor(
                 if (before != null) src.update { p -> p.copy(head = p.head.copy(title = before.head.title, description = before.head.description)) }
                 onError(AppModel.messageFor(e))
             }
+        }
+    }
+
+    /** Sends the new picture, and shows the page with what YouTube Music makes of it. */
+    private suspend fun changeCover(id: String, cover: CoverChange, onError: (Int) -> Unit) {
+        val before = (pages.playlist(id).state.value as? Load.Ready)?.value?.head?.thumbs
+        try {
+            io { api.setPlaylistCover(id, (cover as? CoverChange.Set)?.jpeg) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Whatever the reason, the rest is saved, and only this says so.
+            onError(R.string.edit_playlist_picture_failed)
+            return
+        }
+        try {
+            val thumbs = changedFrom(before) { io { api.playlistStart(id) }.thumbs }
+            pages.playlist(id).update { p -> p.copy(head = p.head.copy(thumbs = thumbs)) }
+            _covers.update { it + (id to thumbs) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // It is changed all the same: the page asks again when it is opened next.
+            pages.forgetPlaylist(id)
         }
     }
 
@@ -205,6 +255,19 @@ class PlaylistEditor(
         Card(title, owner, thumbs, Target.Playlist(id), round = false, kind = if (Podcasts.isShow(id)) ItemKind.Podcast else ItemKind.Playlist, detail = owner)
 
     companion object {
+        /** The waits before a changed cover is asked for again, while the one from before still comes. */
+        private val COVER_WAITS_MS = listOf(1_000L, 2_000L, 4_000L)
+
+        /** What [read] gives once it is no longer [before], or at last all the same: YouTube Music may answer with the old cover for a moment. */
+        internal suspend fun <T> changedFrom(before: T?, waitsMs: List<Long> = COVER_WAITS_MS, read: suspend () -> T): T {
+            for (wait in waitsMs) {
+                val now = read()
+                if (now != before) return now
+                delay(wait)
+            }
+            return read()
+        }
+
         /** The playlists that cannot be edited by hand: Liked Music, mixes, Episodes for later. */
         fun editable(id: String): Boolean = id != "LM" && id != "SE" && !id.startsWith("RD")
     }

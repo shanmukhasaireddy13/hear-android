@@ -38,16 +38,27 @@ fun Ui.addToChoices(choices: List<PlaylistChoice>, tracks: List<Track>) {
 
 /** Asks, then deletes [track] from the account's uploads; [done] runs once it is gone. */
 fun Ui.deleteUpload(track: Track, done: () -> Unit = {}) {
-    val entity = track.uploadEntity ?: return
+    if (track.uploadEntity == null) return
     ask(ConfirmAsk(string(R.string.delete_upload_title), string(R.string.delete_upload_body, track.title), string(R.string.delete_upload)) {
-        library.deleteUpload(track.id, entity) { ok ->
-            if (ok) {
-                offline.remove(listOf(track.id))
+        library.deleteUploads(listOf(track)) { gone ->
+            if (gone > 0) {
                 toast(string(R.string.toast_upload_deleted))
                 done()
             } else {
                 toast(string(R.string.upload_delete_failed, track.title))
             }
+        }
+    })
+}
+
+/** The same for several songs, asked about once. */
+fun Ui.deleteUploads(tracks: List<Track>) {
+    val songs = tracks.filter { it.uploadEntity != null }
+    val n = songs.size
+    if (n == 0) return
+    ask(ConfirmAsk(string(R.string.delete_uploads_title), plural(R.plurals.delete_n_uploads_body, n, n), string(R.string.delete_uploads)) {
+        library.deleteUploads(songs) { gone ->
+            toast(if (gone == n) string(R.string.toast_upload_deleted) else plural(R.plurals.uploads_not_deleted, n, n - gone, n))
         }
     })
 }
@@ -66,10 +77,10 @@ fun Ui.removeFromPlaylist(playlistId: String, name: String, tracks: List<Track>)
 }
 
 /** The Edit playlist sheet for one of the account's playlists. */
-fun Ui.editPlaylist(playlistId: String, title: String, description: String) {
+fun Ui.editPlaylist(playlistId: String, title: String, description: String, thumbs: List<Thumb>) {
     askEdit(
-        EditAsk(title, description) { newTitle, newDescription, privacy ->
-            editor.edit(playlistId, newTitle, newDescription, privacy) { toast(string(it)) }
+        EditAsk(title, description, thumbs) { newTitle, newDescription, privacy, cover ->
+            editor.edit(playlistId, newTitle, newDescription, privacy, cover) { toast(string(it)) }
             toast(string(R.string.toast_playlist_updated))
         },
     )

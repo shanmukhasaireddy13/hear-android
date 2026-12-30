@@ -37,23 +37,31 @@ internal object SpokenNames {
         return maxOf(full, scoreTitle(words, words(core), left).coerceAtMost(BEST_CORE))
     }
 
-    /** Whether [name] is exactly what was [said], in any order. */
+    /** Whether [name] is exactly what was [said]: the words in any order, or the same letters with other spaces ("new jeans", "NewJeans"). */
     fun same(name: String, said: String): Boolean {
-        val a = words(name).sorted()
-        return a.isNotEmpty() && a == words(said).sorted()
+        val a = words(name)
+        val b = words(said)
+        return a.isNotEmpty() && (a.sorted() == b.sorted() || joined(a) == joined(b))
     }
 
-    /** Whether [said] is [title] and then one of [artists], and nothing else: "one more time daft punk", with or without "by". */
+    /** Whether [said] is [title] and then one of [artists], and nothing else: "one more time daft punk", with or without "by". Spaces within a name don't matter. */
     fun titleThenArtist(said: String, title: String, artists: List<String>): Boolean {
         val all = words(said)
-        val t = words(title)
-        if (t.isEmpty() || all.size <= t.size || all.take(t.size) != t) return false
-        val rest = all.drop(t.size)
-        return artists.any { a -> words(a).let { it.isNotEmpty() && (it == rest || (rest.first() == "by" && it == rest.drop(1))) } }
+        val t = joined(words(title))
+        if (t.isEmpty()) return false
+        return (1 until all.size).any { i ->
+            if (joined(all.take(i)) != t) return@any false
+            val rest = all.drop(i)
+            val after = joined(rest)
+            val afterBy = if (rest.first() == "by") joined(rest.drop(1)) else after
+            artists.any { a -> joined(words(a)).let { it.isNotEmpty() && (it == after || it == afterBy) } }
+        }
     }
 
+    private fun joined(words: List<String>): String = words.joinToString("")
+
     private fun scoreTitle(said: List<String>, title: List<String>, left: Set<String>): Double {
-        if (title == said) return 1.0
+        if (joined(title) == joined(said)) return 1.0
         val saidSet = said.toSet()
         val titleSet = title.toSet()
         if (titleSet == saidSet) return OTHER_ORDER

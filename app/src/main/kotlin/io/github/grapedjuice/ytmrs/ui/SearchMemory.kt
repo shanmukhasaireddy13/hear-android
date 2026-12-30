@@ -7,6 +7,7 @@ import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import io.github.grapedjuice.ytmrs.player.Play
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.ui.home.OwnRules
@@ -128,7 +129,8 @@ internal object SearchRules {
     /** What the page [r] is about, when it is one that is noted. */
     fun target(r: Route): Target? = when (r) {
         is Route.Album -> Target.Album(r.id)
-        is Route.Playlist -> Target.Playlist(r.id)
+        // An artist's songs in the library are a part of their page, not a playlist to save or share from a card.
+        is Route.Playlist -> Target.Playlist(r.id).takeIf { !isLibraryArtist(r.id) }
         is Route.Artist -> Target.Artist(r.id)
         else -> null
     }

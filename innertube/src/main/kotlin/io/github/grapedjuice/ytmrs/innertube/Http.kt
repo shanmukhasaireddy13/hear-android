@@ -8,6 +8,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionSpec
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.ResponseBody
@@ -28,6 +29,8 @@ fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .readTimeout(20, TimeUnit.SECONDS)
     .writeTimeout(10, TimeUnit.SECONDS)
     .pingInterval(10, TimeUnit.SECONDS)
+    // A search asks one host up to nine things at once.
+    .dispatcher(Dispatcher().apply { maxRequestsPerHost = 10 })
     .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
     .build()
 

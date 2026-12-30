@@ -258,9 +258,9 @@ class ParseTest {
         )
         val offered = """{"didYouMeanRenderer":{"correctedQuery":{"runs":[{"text":"neon "},{"text":"tidewater","italics":true}]}}}"""
         val instead = """{"showingResultsForRenderer":{"correctedQuery":{"runs":[{"text":"neon tidewater"}]}}}"""
-        assertEquals("neon tidewater", Parse.correction(page(offered)))
-        assertEquals("neon tidewater", Parse.trackPage(page(instead)).corrected)
-        assertNull(Parse.correction(page("""{"messageRenderer":{"text":{"runs":[{"text":"No results found"}]}}}""")))
-        assertNull(Parse.correction(parse("{}")))
+        assertEquals(Spelling.DidYouMean("neon tidewater"), Parse.spelling(page(offered)))
+        assertEquals(Spelling.ShowingFor("neon tidewater"), Parse.trackPage(page(instead)).spelling)
+        assertNull(Parse.spelling(page("""{"messageRenderer":{"text":{"runs":[{"text":"No results found"}]}}}""")))
+        assertNull(Parse.spelling(parse("{}")))
     }
 }

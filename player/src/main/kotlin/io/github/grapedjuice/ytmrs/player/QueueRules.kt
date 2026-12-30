@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,9 @@ internal class QueueRules(private val services: YtmServices, private val main: H
 
     /** Smart shuffle's fetch of songs to mix in. */
     private var mixJob: Job? = null
+
+    /** The last batch of a list's rest ([PlayerController.addRest]) seen to. */
+    private var lastRest = 0
 
     override fun attach(player: SwapPlayer, scope: CoroutineScope) {
         this.player = player
@@ -63,12 +67,46 @@ internal class QueueRules(private val services: YtmServices, private val main: H
         val count = player.mediaItemCount
         val current = player.currentMediaItemIndex
         val added = (current + 1 until count).takeWhile { player.getMediaItemAt(it).origin == Origin.User }
-        // During an album, with the setting on, only tracks not heard yet in this queue are shuffled.
-        val unplayedOnly = services.playbackPrefs.shuffleUnplayedAlbums.value &&
-            services.queueSettings.source.value?.kind == SourceKind.Album && !services.jam.active
-        val heard = if (unplayedOnly) (0 until count).filterTo(HashSet()) { player.getMediaItemAt(it).mediaId in played } else emptySet()
+        val unplayedOnly = unplayedOnly()
+        val heard = if (unplayedOnly) heardPlaces() else emptySet()
         player.setShuffleOrder(QueueShuffleOrder(ShuffleRules.order(count, current, added, heard, unplayedOnly)))
         logOrder(player, if (unplayedOnly) "shuffled, unplayed only, heard ${heard.sorted()}" else "shuffled")
+        smartMix(player)
+    }
+
+    /** During an album, with the setting on, only tracks not heard yet in this queue are shuffled. */
+    private fun unplayedOnly(): Boolean = services.playbackPrefs.shuffleUnplayedAlbums.value &&
+        services.queueSettings.source.value?.kind == SourceKind.Album && !services.jam.active
+
+    /** The places in the queue of the songs heard in it. */
+    private fun heardPlaces(): Set<Int> = (0 until player.mediaItemCount).filterTo(HashSet()) { player.getMediaItemAt(it).mediaId in played }
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+        val batch = (0 until player.mediaItemCount).maxOfOrNull { player.getMediaItemAt(it).restBatch } ?: 0
+        if (batch <= lastRest) return
+        lastRest = batch
+        if (player.shuffleModeEnabled) mixRest(batch)
+    }
+
+    /**
+     * The rest of a list came in while shuffling. The player puts a batch added at the end after
+     * all it had, so the songs there first would still all play first: what is to come is
+     * shuffled again over old and new, behind the person's added songs and ahead of autoplay's.
+     */
+    private fun mixRest(batch: Int) {
+        // Smart shuffle's songs still to come go, to be mixed in afresh among all of them.
+        if (!services.jam.active) dropMixed(player)
+        val q = PlayerQueue(player)
+        // What was there before is read without the new songs: the player may have put them anywhere.
+        fun old(i: Int) = player.getMediaItemAt(i).restBatch != batch
+        val before = QueuePlan.played(q, q.size).filter(::old)
+        val upcoming = QueuePlan.upcoming(q).filter(::old)
+        val added = upcoming.takeWhile { q.origin(it) == Origin.User }
+        val autoplay = upcoming.filter { q.origin(it) == Origin.Auto }
+        val heard = if (unplayedOnly()) heardPlaces() else emptySet()
+        player.setShuffleOrder(QueueShuffleOrder(ShuffleRules.withRest(q.size, q.currentIndex, before, added, heard, autoplay)))
+        logOrder(player, "rest of the list mixed in")
         smartMix(player)
     }
 

@@ -68,6 +68,18 @@ class DiskLyricsCache(
     @Synchronized
     override fun put(videoId: String, set: LyricsSet) {
         remember(videoId, set)
+        write(videoId, set)
+    }
+
+    /** For [older], unless what is kept has as much. */
+    @Synchronized
+    override fun putPart(videoId: String, set: LyricsSet) {
+        if (set.best == null) return
+        val old = older(videoId)
+        if (old == null || old.incomplete && old.sources.size < set.sources.size) write(videoId, set)
+    }
+
+    private fun write(videoId: String, set: LyricsSet) {
         val f = file(videoId) ?: return
         // A full disk only costs the cache.
         LyricsFiles.write(f, KeptLyrics(videoId, now(), set, KeptLyrics.VERSION))

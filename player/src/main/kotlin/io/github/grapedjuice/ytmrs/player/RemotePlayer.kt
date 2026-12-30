@@ -146,6 +146,8 @@ internal class RemotePlayer(private val services: YtmServices, private val scope
 
     /** Plays [tracks] from [index] ([startMs] into it) in the place of its queue, shuffled when it shuffles. */
     fun play(tracks: List<Track>, index: Int, source: PlaySource?, startMs: Long) {
+        // A list still loading for the phone's own queue is not for it any more.
+        QueueStarts.next()
         val (list, start) = QueuePlan.withoutExplicit(tracks, index, services.playbackPrefs.hideExplicit.value)
         if (list.isEmpty()) return
         asking?.cancel()
@@ -170,6 +172,7 @@ internal class RemotePlayer(private val services: YtmServices, private val scope
     /** Plays [track] and its radio after it. The radio is fetched here first, as the queue goes over in one piece. */
     fun play(track: Track, startMs: Long) {
         val id = chosen?.computer?.id ?: return
+        QueueStarts.next()
         asking?.cancel()
         asking = scope.launch {
             val radio = withTimeoutOrNull(RADIO_WAIT_MS) {

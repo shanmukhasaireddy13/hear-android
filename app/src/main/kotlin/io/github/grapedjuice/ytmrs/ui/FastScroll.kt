@@ -244,7 +244,7 @@ private val BUBBLE = 52.dp
  * [handler] consumes is taken. It has to be on a direct child of the box both are in, as the
  * touch is shared between brothers. A new [handler] is only used with a new [key].
  */
-private fun Modifier.sharedTouches(key: Any, handler: PointerInputEventHandler): Modifier = this then SharedTouches(key, handler)
+internal fun Modifier.sharedTouches(key: Any, handler: PointerInputEventHandler): Modifier = this then SharedTouches(key, handler)
 
 private class SharedTouches(private val key: Any, private val handler: PointerInputEventHandler) : ModifierNodeElement<SharedTouchesNode>() {
     override fun create() = SharedTouchesNode(key, handler)

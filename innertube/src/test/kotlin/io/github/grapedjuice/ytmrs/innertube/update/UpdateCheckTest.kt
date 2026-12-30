@@ -219,6 +219,28 @@ class UpdateCheckTest {
         assertEquals(2, assertFailsWith<RateLimited> { check(403, "", "retry-after", "61") }.minutes)
     }
 
+    /** A release with a package downloaded [apk] times and its checksum file, fetched with it. */
+    private fun counted(apk: Int) =
+        """{"assets":[{"name":"aeri-arm64-v8a.apk","download_count":$apk},{"name":"aeri-arm64-v8a.apk.sha256","download_count":50}]}"""
+
+    @Test
+    fun downloadsAreThePackagesOnesOnEveryPage() {
+        val some = parse(
+            """[${counted(3)},{"assets":[{"name":"Aeri.APK","download_count":4},{"name":"aeri-x86_64.apk"}]},{"tag_name":"v1"}]""",
+        ) as JsonArray
+        assertEquals(7L, UpdateCheck.downloadCount(some))
+
+        val asked = mutableListOf<String>()
+        val http = fakeHttp { r ->
+            asked += r.url.query.orEmpty()
+            val releases = if (r.url.queryParameter("page") == "1") List(100) { counted(2) } else listOf(counted(5))
+            reply(r, 200, releases.joinToString(",", "[", "]").toByteArray())
+        }
+        assertEquals(205L, runBlocking { UpdateCheck.downloads(http, "0.4.0") })
+        assertEquals(listOf("per_page=100&page=1", "per_page=100&page=2"), asked)
+        assertFailsWith<IOException> { runBlocking { UpdateCheck.downloads(fakeHttp { reply(it, 404, ByteArray(0)) }, "0.4.0") } }
+    }
+
     @Test
     fun rateLimitWaits() {
         fun headers(vararg h: Pair<String, String>): (String) -> String? = { name -> h.toMap()[name] }

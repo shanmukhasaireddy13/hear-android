@@ -13,6 +13,9 @@ object Parse {
     private const val ARTIST = "MUSIC_PAGE_TYPE_ARTIST"
     private const val USER_CHANNEL = "MUSIC_PAGE_TYPE_USER_CHANNEL"
     private const val ALBUM = "MUSIC_PAGE_TYPE_ALBUM"
+    private const val AUDIOBOOK = "MUSIC_PAGE_TYPE_AUDIOBOOK"
+    private const val PLAYLIST = "MUSIC_PAGE_TYPE_PLAYLIST"
+    private const val EPISODE_VIDEO = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
 
     // ------------------------------------------------------------------ helpers
 
@@ -136,6 +139,14 @@ object Parse {
         .filter { pageType(it) == ARTIST || pageType(it) == USER_CHANNEL }
         .map { Link(it["text"].str.orEmpty(), browseId(it)) }
 
+    /** [artistLinks] as search answers have them: an upload's artist says what it is by its id, not always by its type. */
+    private fun foundArtists(v: JsonElement?): List<Link> = runs(v)
+        .filter { run ->
+            val kind = Uploads.pageType(browseId(run)) ?: pageType(run)
+            kind == ARTIST || kind == USER_CHANNEL
+        }
+        .map { Link(it["text"].str.orEmpty(), browseId(it)) }
+
     /** Names in a header strapline, linked when they are. */
     fun links(v: JsonElement?): List<Link> {
         val all = runs(v)
@@ -144,8 +155,15 @@ object Parse {
         }
     }
 
+    /** The token of a list's "load more" row: its own command, or one of several it runs. */
     fun itemToken(items: List<JsonElement>): String? =
-        items.firstNotNullOfOrNull { it["continuationItemRenderer"]["continuationEndpoint"]["continuationCommand"]["token"].str }
+        items.firstNotNullOfOrNull { item ->
+            val endpoint = item["continuationItemRenderer"]["continuationEndpoint"]
+            endpoint["continuationCommand"]["token"].str
+                ?: endpoint["commandExecutorCommand"]["commands"].items.firstNotNullOfOrNull { command ->
+                    command["continuationCommand"].takeIf { it["request"].str == "CONTINUATION_REQUEST_TYPE_BROWSE" }["token"].str
+                }
+        }
 
     fun continuation(section: JsonElement?): String? = section["continuations"][0]["nextContinuationData"]["continuation"].str
 
@@ -249,11 +267,20 @@ object Parse {
     /** What a browse endpoint opens. */
     fun target(nav: JsonElement?): Target? {
         val id = nav["browseEndpoint"]["browseId"].str ?: return null
+        // Your uploads' own artist and album pages, whatever page type their links carry; Library
+        // › Uploads' own tabs open another way.
+        if (id.startsWith(Uploads.PREFIX)) {
+            return when {
+                Uploads.isAlbum(id) -> Target.Album(id)
+                Uploads.isArtist(id) -> Target.Artist(id)
+                else -> null
+            }
+        }
         return when (pageType(nav)) {
-            "MUSIC_PAGE_TYPE_ALBUM", "MUSIC_PAGE_TYPE_AUDIOBOOK" -> Target.Album(id)
+            ALBUM, AUDIOBOOK -> Target.Album(id)
             ARTIST, USER_CHANNEL -> Target.Artist(id)
             "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" -> Target.Artist(id.removePrefix("MPLA"))
-            "MUSIC_PAGE_TYPE_PLAYLIST" -> Target.Playlist(id.removePrefix("VL"))
+            PLAYLIST -> Target.Playlist(id.removePrefix("VL"))
             // A show opens as the playlist it is, by its own page.
             else -> if (Podcasts.shown && Podcasts.opensShow(nav)) Target.Playlist(id) else null
         }
@@ -334,7 +361,7 @@ object Parse {
             thumbs = thumbs(r["thumbnail"]["musicThumbnailRenderer"]),
             target = target,
             round = target is Target.Artist,
-            links = artistLinks(detailCol),
+            links = foundArtists(detailCol),
             kind = kindOf(target, detail),
             detail = detail,
         )
@@ -437,30 +464,158 @@ object Parse {
 
     fun trackPage(v: JsonElement?): SearchPage {
         val (rows, token) = searchPageRows(v)
-        return SearchPage(rows.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, token, correction(v))
+        return SearchPage(rows.mapNotNull { listItem(it["musicResponsiveListItemRenderer"]) }, token, spelling(v))
     }
 
     /** What a search offers in place of what was typed ("Did you mean"), or says it looked for instead; null when neither. */
-    fun correction(v: JsonElement?): String? {
+    fun spelling(v: JsonElement?): Spelling? {
         val sections = v["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"].items
-        return sections.flatMap { it["itemSectionRenderer"]["contents"].items }.firstNotNullOfOrNull { i ->
-            text(i["didYouMeanRenderer"]["correctedQuery"]) ?: text(i["showingResultsForRenderer"]["correctedQuery"])
+        return spellingOf(sections.flatMap { it["itemSectionRenderer"]["contents"].items })
+    }
+
+    private fun spellingOf(items: List<JsonElement>): Spelling? = items.mapNotNull { i ->
+        val instead: Spelling? = text(i["showingResultsForRenderer"]["correctedQuery"])?.let { Spelling.ShowingFor(it) }
+        instead ?: text(i["didYouMeanRenderer"]["correctedQuery"])?.let { Spelling.DidYouMean(it) }
+    }.lastOrNull()
+
+    /**
+     * The unfiltered search's answer, from its picked tab (else its first): the Top result, the spelling, and
+     * the rows that open a page, shelved in the order ranked. Listeners' profiles and podcast shows have no shelf.
+     */
+    fun lead(v: JsonElement?, podcasts: Boolean = Podcasts.shown): SearchLead {
+        val tabs = v["contents"]["tabbedSearchResultsRenderer"]["tabs"].items.map { it["tabRenderer"] }
+        val tab = tabs.firstOrNull { it["selected"].bool == true } ?: tabs.firstOrNull()
+        var top: Card? = null
+        val said = mutableListOf<JsonElement>()
+        val artists = mutableListOf<Card>()
+        val albums = mutableListOf<Card>()
+        val playlists = mutableListOf<Card>()
+        for (s in tab["content"]["sectionListRenderer"]["contents"].items) {
+            if (top == null) top = topCard(s["musicCardShelfRenderer"], podcasts)
+            for (i in s["itemSectionRenderer"]["contents"].items) {
+                said += i
+                val row = i["musicResponsiveListItemRenderer"]
+                val shelf = when (pageType(row)) {
+                    ARTIST -> artists
+                    ALBUM, AUDIOBOOK -> albums
+                    PLAYLIST -> playlists
+                    else -> continue
+                }
+                listCard(row)?.let { shelf += it }
+            }
         }
+        return SearchLead(top, spellingOf(said), artists, albums, playlists)
+    }
+
+    /**
+     * The Top result card: its title says where it goes (a song or video plays, anything else opens), its
+     * subtitle what it is ("Album • Pink Floyd • 1973"). With podcasts off, a show or episode is none.
+     */
+    private fun topCard(r: JsonElement?, podcasts: Boolean): Card? {
+        val title = text(r["title"]) ?: return null
+        val run = r["title"]["runs"][0]["navigationEndpoint"]
+        val nav = if (run.isNull) r["onTap"] else run
+        val sub = r["subtitle"]
+        val subtitle = text(sub).orEmpty()
+        val thumbs = thumbs(r["thumbnail"]["musicThumbnailRenderer"])
+        val shows = Podcasts.shows(sub)
+        val artists = foundArtists(sub).ifEmpty { shows }
+        val videoId = nav["watchEndpoint"]["videoId"].str
+        val episode = videoId != null && (videoType(listOf(nav)) == EPISODE_VIDEO || shows.isNotEmpty())
+        if (episode && !podcasts) return null
+        val target = if (videoId != null) {
+            Target.Song(
+                Track(
+                    id = videoId,
+                    title = title,
+                    artists = artists,
+                    duration = runs(sub).mapNotNull { it["text"].str }.filter { looksLikeDuration(it) }.firstNotNullOfOrNull { parseDuration(it) },
+                    thumbs = thumbs,
+                    musicVideo = musicVideo(listOf(nav)),
+                    video = hasVideo(listOf(nav)),
+                    explicit = explicit(r["subtitleBadges"]),
+                ),
+            )
+        } else {
+            target(nav) ?: return null
+        }
+        if (!podcasts && target is Target.Playlist && Podcasts.isShow(target.id)) return null
+        val album = if (target is Target.Song) menuAlbum(r["menu"]) else null
+        return Card(
+            title, subtitle, thumbs, target, round = target is Target.Artist, links = artists, album = album,
+            kind = if (episode) ItemKind.Episode else kindOf(target, subtitle), detail = withoutKind(sub, episode),
+        )
+    }
+
+    /**
+     * A Top result's line without the kind word that leads it. That word is in the language asked for, so it
+     * is told by its place: an unlinked first run, alone or followed by "•". An [episode] may start with its date
+     * there instead, which has a number in it.
+     */
+    private fun withoutKind(v: JsonElement?, episode: Boolean): String {
+        val all = runs(v)
+        val first = all.firstOrNull()
+        val kind = first != null && first["navigationEndpoint"].isNull && (all.size == 1 || all[1]["text"].str?.trim() == "•") &&
+            !(episode && first["text"].str.orEmpty().any { it.isDigit() })
+        return all.drop(if (kind) 2 else 0).mapNotNull { it["text"].str }.joinToString("")
+    }
+
+    /**
+     * A search of the library or the uploads: rows that play (songs apart from videos, episodes while podcasts
+     * are shown) and the pages found, by kind. Only the picked tab holds results; the others link to their own search.
+     */
+    fun scoped(v: JsonElement?, query: String, scope: SearchScope, podcasts: Boolean = Podcasts.shown): SearchResults {
+        val tab = v["contents"]["tabbedSearchResultsRenderer"]["tabs"].items.map { it["tabRenderer"] }.firstOrNull { it["selected"].bool == true }
+        val tracks = mutableListOf<Track>()
+        val episodes = mutableListOf<Track>()
+        val cards = mutableListOf<Card>()
+        for (s in tab["content"]["sectionListRenderer"]["contents"].items) {
+            for (i in s["musicShelfRenderer"]["contents"].items) {
+                val r = i["musicResponsiveListItemRenderer"]
+                if (!r["navigationEndpoint"].isNull) {
+                    listCard(r)?.let { cards += it }
+                } else if (videoType(listOf(r["overlay"], r["flexColumns"][0])) == EPISODE_VIDEO) {
+                    if (podcasts) Podcasts.episodeRow(r)?.let { episodes += it }
+                } else {
+                    // An upload's row also holds what deletes it.
+                    val track = if (scope == SearchScope.Uploads) Uploads.row(r) else listItem(r)
+                    track?.let { tracks += it }
+                }
+            }
+        }
+        val (videos, songs) = tracks.partition { it.video }
+        val (shows, playlists) = cards.filter { it.target is Target.Playlist }.partition { Podcasts.isShow((it.target as Target.Playlist).id) }
+        return SearchResults(
+            query = query,
+            songs = songs,
+            albums = cards.filter { it.target is Target.Album },
+            artists = cards.filter { it.target is Target.Artist },
+            playlists = playlists,
+            videos = videos,
+            podcasts = shows,
+            episodes = episodes,
+            scope = scope,
+        )
     }
 
     fun cardRows(v: JsonElement?): List<Card> =
         searchPageRows(v).first.mapNotNull { listCard(it["musicResponsiveListItemRenderer"]) }
 
-    fun suggestions(v: JsonElement?): List<Suggestion> =
-        v["contents"][0]["searchSuggestionsSectionRenderer"]["contents"].items.mapNotNull { i ->
-            val past = i["historySuggestionRenderer"]
-            val r = if (past.isNull) i["searchSuggestionRenderer"] else past
-            text(r["suggestion"])?.let { Suggestion(it) }
-        }
+    /** Every item of a suggestions answer, in either of the layouts it comes in. */
+    private fun suggestionItems(v: JsonElement?): List<JsonElement> = v["contents"].items.flatMap { section ->
+        section["searchSuggestionsSectionRenderer"]["contents"].items +
+            section["sectionListRenderer"]["contents"].items.flatMap { it["musicShelfRenderer"]["contents"].items }
+    }
 
-    /** The suggestions' second section: what the typed words most likely mean. */
+    fun suggestions(v: JsonElement?): List<Suggestion> = suggestionItems(v).mapNotNull { i ->
+        val past = i["historySuggestionRenderer"]
+        val r = if (past.isNull) i["searchSuggestionRenderer"] else past
+        text(r["suggestion"])?.let { Suggestion(it, past["serviceEndpoint"]["feedbackEndpoint"]["feedbackToken"].str) }
+    }
+
+    /** What the typed words most likely mean, listed with the suggestions. */
     fun suggestedHits(v: JsonElement?, podcasts: Boolean = Podcasts.shown): List<Card> =
-        v["contents"][1]["searchSuggestionsSectionRenderer"]["contents"].items.mapNotNull { suggestedHit(it["musicResponsiveListItemRenderer"], podcasts) }
+        suggestionItems(v).mapNotNull { suggestedHit(it["musicResponsiveListItemRenderer"], podcasts) }
 
     private fun suggestedHit(r: JsonElement?, podcasts: Boolean): Card? {
         listCard(r)?.let { return it }

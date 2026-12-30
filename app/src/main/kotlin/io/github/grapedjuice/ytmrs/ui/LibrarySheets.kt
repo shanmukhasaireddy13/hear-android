@@ -186,9 +186,9 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
     }
 }
 
-/** A sheet's pill button: the accent when [filled], else the surface. */
+/** A sheet's pill button: the accent when [filled], else the surface. [spoken] is what a screen reader says, where [label] alone says too little. */
 @Composable
-fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
+fun SheetButton(label: String, filled: Boolean, enabled: Boolean, spoken: String? = null, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Box(
         Modifier.heightIn(min = 44.dp).sheetAction(Ytm.corners.button(22), filled, press, enabled)
@@ -196,7 +196,10 @@ fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () ->
             .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = actionInk(filled, enabled), style = tight(14.5.sp, FontWeight.Bold))
+        Text(
+            label, color = actionInk(filled, enabled), style = tight(14.5.sp, FontWeight.Bold),
+            modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
+        )
     }
 }
 
@@ -236,7 +239,7 @@ fun ChoiceSheet(ui: Ui, menu: ChoiceMenu) {
     }
 }
 
-/** A question before something big or final: its title, what happens, Cancel and the action. */
+/** A question before something big or final: its title, what happens, Cancel (or the other answer) and the action. */
 @Composable
 fun ConfirmSheet(ui: Ui, ask: ConfirmAsk) {
     Column(Modifier.padding(bottom = sheetBottom())) {
@@ -246,7 +249,10 @@ fun ConfirmSheet(ui: Ui, ask: ConfirmAsk) {
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         ) {
-            SheetButton(stringResource(R.string.cancel), filled = false, enabled = true) { ui.closeSheet() }
+            SheetButton(ask.other?.first ?: stringResource(R.string.cancel), filled = false, enabled = true) {
+                ui.closeSheet()
+                ask.other?.second?.invoke()
+            }
             SheetButton(ask.confirm, filled = true, enabled = true) {
                 ui.closeSheet()
                 ask.run()

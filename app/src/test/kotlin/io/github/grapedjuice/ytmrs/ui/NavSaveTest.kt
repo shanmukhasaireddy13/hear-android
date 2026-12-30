@@ -30,6 +30,7 @@ class NavSaveTest {
         Route.Releases(BrowseRef("MPADUC3"), Link("No id"), "Singles"),
         Route.Charts,
         Route.Liked,
+        Route.Downloads,
         Route.History,
         Route.Stats,
         Route.Forgotten,

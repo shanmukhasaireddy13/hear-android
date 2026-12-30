@@ -390,6 +390,21 @@ class LyricsStreamTest {
     }
 
     @Test
+    fun whatCameIsKeptWhenASourceFails() = runBlocking<Unit> {
+        val parts = HashMap<String, LyricsSet>()
+        val cache = object : LyricsCache {
+            override fun get(videoId: String): LyricsSet? = null
+            override fun put(videoId: String, set: LyricsSet) = error("a source is missing")
+            override fun putPart(videoId: String, set: LyricsSet) {
+                parts[videoId] = set
+            }
+        }
+        val set = client(Net { r -> reply(r, 500, "") }, cache).fetch(track)
+        assertTrue(set.incomplete && set.best != null)
+        assertEquals(mapOf(track.id to set), parts)
+    }
+
+    @Test
     fun neteaseIsAskedOnlyWhileItIsOn() = runBlocking<Unit> {
         val net = Net { r -> reply(r, 200, META + DONE) }
         val cache = MemoryLyricsCache()

@@ -93,7 +93,10 @@ private var lastMade: MadeCover? = null
 
 private fun madeFrom(from: List<Any?>?): CoverArt? = lastMade?.takeIf { it.from == from }?.art
 
-/** Gives [content] the blurred cover [artwork] to draw behind it, where the look in use asks for one. It is fetched and made for no other. */
+/**
+ * Gives [content] the blurred cover [artwork] to draw behind it, where the look in use asks for one. It is fetched and
+ * made for no other. A [ClipFrame] is a picture already.
+ */
 @Composable
 internal fun WithCoverArt(artwork: Any?, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -113,7 +116,7 @@ internal fun WithCoverArt(artwork: Any?, content: @Composable () -> Unit) {
             return@LaunchedEffect
         }
         // A cover that doesn't load leaves the last one; offline, it comes once the network is back.
-        val bitmap = smallCover(context, url) ?: return@LaunchedEffect
+        val bitmap = (url as? ClipFrame)?.picture ?: smallCover(context, url) ?: return@LaunchedEffect
         art = withContext(Dispatchers.Default) { coverArt(bitmap, spec) }.also { lastMade = MadeCover(from, it) }
     }
     CompositionLocalProvider(LocalCoverArt provides art, content = content)
@@ -121,13 +124,17 @@ internal fun WithCoverArt(artwork: Any?, content: @Composable () -> Unit) {
 
 /** A small copy of the cover at [url]; offline, it comes once the network is back. */
 internal suspend fun smallCover(context: Context, url: Any?): Bitmap? {
-    val request = ImageRequest.Builder(context).data(url).size(CoverBlur.SIDE * 2).allowHardware(false).build()
-    suspend fun load() = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-    load()?.let { return it }
+    coverNow(context, url)?.let { return it }
     val returns = YtmServices.get(context).networkReturns
     val at = returns.value
     returns.first { it > at }
-    return load()
+    return coverNow(context, url)
+}
+
+/** A small copy of the cover at [url], or null when it can't be had now. */
+internal suspend fun coverNow(context: Context, url: Any?): Bitmap? {
+    val request = ImageRequest.Builder(context).data(url).size(CoverBlur.SIDE * 2).allowHardware(false).build()
+    return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
 }
 
 /** [bitmap]'s middle square, [CoverBlur.SIDE] points across. */

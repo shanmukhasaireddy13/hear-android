@@ -69,4 +69,9 @@
     <string name="dim_bright_light">In light mode bright covers are easy to read over already.</string>
     <string name="hide_covers">Hide covers</string>
     <string name="hide_covers_detail">Shows a plain tile in place of every cover. Colors then come from the look instead of the song.</string>
+    <string name="animated_covers">Animated covers</string>
+    <string name="animated_covers_detail">Covers move in Now Playing when Apple Music has a clip for the album. Finding them sends each song\'s title, artist and album to Apple Music. Not in battery saver, or with Reduce motion on.</string>
+    <string name="animated_covers_hidden">There is nothing to move while covers are hidden.</string>
+    <string name="clips_on_wifi">Only on Wi-Fi</string>
+    <string name="clips_on_wifi_detail">On mobile data, only clips already on the phone show.</string>
 </resources>

@@ -103,7 +103,7 @@ private fun soundOrigin(origin: SoundOrigin): String? = when (origin) {
     is SoundOrigin.Source -> origin.name.ifBlank { null }
 }
 
-/** How far normalization turns a song up or down that is [loudness] dB over YouTube's level, to a tenth of a dB. */
+/** How far normalization turns a song up or down that is [loudness] dB over -14 LUFS, to a tenth of a dB. */
 @Composable
 private fun loudnessWords(norm: Normalization, loudness: Float?): String {
     if (norm == Normalization.Off) return stringResource(R.string.loudness_off)
