@@ -125,6 +125,7 @@ class ScreenPreviewActivity : ComponentActivity() {
                         onDismiss = { finish() },
                         version = sampleUpdate.version,
                         notes = sampleUpdate.notes,
+                        startInLater = screen == "update_later",
                     )
                 }
             }

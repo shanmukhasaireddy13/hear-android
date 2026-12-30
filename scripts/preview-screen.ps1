@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("update_available", "update_downloading", "update_ready", "update_installing", "update_failed", "share_prompt", "get_started", "offline_banner")]
+    [ValidateSet("update_available", "update_downloading", "update_ready", "update_installing", "update_failed", "update_later", "share_prompt", "get_started", "offline_banner")]
     [string]$Screen,
     [int]$Progress = 64,
     [switch]$Simulate,

@@ -20,12 +20,13 @@ Design rules for all Hear (`app.hear.music`) Android screens.
 ## Full-Screen Video & Motion
 - **Hybrid rule:** Use optimized silent H.264 MP4s (`-an -movflags +faststart`, ≤ 800 KB) for rich brand moments (`hear_get_started`, `hear_share_graph`, `hear_update`, `hear_offline`, `hear_reconnect`). Bind **real-time state** (download progress bars, `%`, byte counts) in Compose code — never bake fake progress into video.
 - **Seamless framing:** Full edge-to-edge width (`fillMaxWidth().aspectRatio(1f)` for square clips) inside `Modifier.weight(1f)`, with soft vertical gradient edge fades matching the exact video corner hex.
-- **Meaningful per-state animations:** Give each state its own distinct animation instead of freezing a different state's video frame:
-  - `Available`: floating Hear emblem with pulsing beacon rings and bouncing download arrow.
+- **Meaningful per-state animations:** Follow one continuous **Hear logo + 3.5mm audio jack** story across update states:
+  - `Available`: muted logo with hovering jack carrying the `vX.Y.Z` tag; snaps upward into the logo with a ripple when **Update now** is tapped.
   - `Downloading`: looping `hear_update.mp4` hero paired with live Compose progress bar (`%` and MB).
-  - `Ready`: spring-drawn emerald checkmark ring (`#30D158`) with radial burst dots and breathing glow.
-  - `Installing`: rotating dual-arc spinner around the Hear emblem.
-  - `Failed`: damped horizontal shake, broken alert ring (`#FF453A`), and exclamation glyph.
+  - `Ready`: jack unplugs downward, logo pops vibrant red + white with diagonal glossy shine sweep, halo burst, and emerald verified badge.
+  - `Installing`: rotating dual-arc spinner around the Hear vector logo.
+  - `Failed`: jack snaps in half in the middle with flying sparks, tilted halves, and logo draining to muted gray.
+  - `Maybe later`: logo morphs into the Settings gear icon and the red jack cable winds 360°+ around it before closing.
 - **Lifecycle:** Always pause `MediaPlayer` on `ON_PAUSE`, resume on `ON_RESUME` (only if looping), and release on dispose. Strip audio tracks (`-an`) and mute (`setVolume(0f, 0f)`) so music playback is never interrupted.
 
 ## Layout & Typography
