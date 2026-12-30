@@ -4,18 +4,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -30,16 +26,18 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -52,226 +50,195 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
-internal val HEAR_LOGO_RED = Color(0xFFFF2D37)
-private val HEAR_MUTED_PHONE = Color(0xFF3A3A42)
-private val HEAR_MUTED_EAR = Color(0xFF4E4E56)
-private val JACK_SILVER = Color(0xFFE8E8EE)
-private val JACK_BAND = Color(0xFF1F1F24)
-private val TAG_BG = Color(0xFFF3F3F6)
-private val TAG_TEXT = Color(0xFF141418)
+// Exact palette & 720×720 coordinate system from hear_update_video.py.
+internal val HEAR_LOGO_RED = Color(0xFFFF2D38)
+private val HEAR_GRAY = Color(0xFF3A3B42)
+private val JACK_TIP = Color(0xFFEEEEEE)
+private val JACK_BAND = Color(0xFF222222)
+private val TAG_PAPER = Color(0xFFF6F6F4)
+private val TAG_FOLD = Color(0xFFDCDCD8)
+private val TAG_INK = Color(0xFF161616)
 
-/**
- * Draws the exact Hear silhouette from `res/drawable/ic_launcher_foreground.xml`
- * inside a square [boxSize] canvas area at [topLeft].
- */
-private fun DrawScope.drawHearLogo(
-    phoneColor: Color,
-    earColor: Color,
-    boxSize: Float,
-    topLeft: Offset,
-) {
-    val s = boxSize / 1024f
+private fun easeInOutCubic(q: Float): Float {
+    val c = q.coerceIn(0f, 1f)
+    return if (c < 0.5f) 4f * c * c * c else 1f - (-2f * c + 2f) * (-2f * c + 2f) * (-2f * c + 2f) / 2f
+}
+
+private fun segEase(t: Float, a: Float, b: Float): Float = easeInOutCubic(((t - a) / (b - a)).coerceIn(0f, 1f))
+private fun lerpF(a: Float, b: Float, q: Float): Float = a + (b - a) * q
+
+/** Runs [block] inside the exact 720×720 coordinate space of `hear_update_video.py`. */
+private fun DrawScope.inVideoSpace(block: DrawScope.() -> Unit) {
+    val s = size.minDimension / 720f
+    val dx = (size.width - 720f * s) / 2f
+    val dy = (size.height - 720f * s) / 2f
     withTransform({
-        translate(left = topLeft.x, top = topLeft.y)
+        translate(left = dx, top = dy)
         scale(scaleX = s, scaleY = s, pivot = Offset.Zero)
     }) {
-        val arch = Path().apply {
-            moveTo(209f, 630f)
-            lineTo(209f, 519f)
-            arcTo(
-                rect = Rect(209f, 216f, 815f, 822f),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = 180f,
-                forceMoveTo = false,
-            )
-            lineTo(815f, 630f)
-        }
-        drawPath(arch, phoneColor, style = Stroke(width = 60f, cap = StrokeCap.Round))
-
-        val cups = Stroke(width = 112f, cap = StrokeCap.Round)
-        drawLine(phoneColor, Offset(235f, 600f), Offset(235f, 748f), cups.width, StrokeCap.Round)
-        drawLine(phoneColor, Offset(789f, 600f), Offset(789f, 748f), cups.width, StrokeCap.Round)
-
-        val inner = Stroke(width = 40f, cap = StrokeCap.Round)
-        drawLine(phoneColor, Offset(338f, 599f), Offset(338f, 749f), inner.width, StrokeCap.Round)
-        drawLine(phoneColor, Offset(686f, 599f), Offset(686f, 749f), inner.width, StrokeCap.Round)
-
-        drawEarGlyph(earColor)
+        block()
     }
 }
 
-/** Draws just the Hear ear swirl in the 1024×1024 logo coordinate space. */
-private fun DrawScope.drawEarGlyph(earColor: Color) {
-    val earOuter = Path().apply {
-        moveTo(397f, 521f)
-        cubicTo(397f, 449f, 444f, 399f, 512f, 399f)
-        cubicTo(580f, 399f, 627f, 449f, 627f, 514f)
-        cubicTo(627f, 584f, 573f, 604f, 560f, 665f)
-        cubicTo(549f, 719f, 520f, 752f, 476f, 752f)
-        cubicTo(440f, 752f, 416f, 730f, 408f, 699f)
-    }
-    drawPath(earOuter, earColor, style = Stroke(width = 49f, cap = StrokeCap.Round))
-
-    val earInner = Path().apply {
-        moveTo(470f, 535f)
-        cubicTo(470f, 496f, 488f, 475f, 515f, 475f)
-        cubicTo(538f, 475f, 554f, 492f, 554f, 514f)
-        cubicTo(554f, 549f, 520f, 555f, 511f, 589f)
-        quadraticTo(503f, 623f, 472f, 616f)
-    }
-    drawPath(earInner, earColor, style = Stroke(width = 43f, cap = StrokeCap.Round))
+private fun buildEarPath(): Path = Path().apply {
+    moveTo(303f, 320f)
+    cubicTo(298f, 238f, 436f, 236f, 433f, 328f)
+    cubicTo(431f, 385f, 392f, 398f, 386f, 442f)
+    cubicTo(376f, 505f, 318f, 505f, 301f, 466f)
+    moveTo(343f, 328f)
+    cubicTo(342f, 292f, 392f, 292f, 390f, 332f)
+    cubicTo(389f, 368f, 352f, 362f, 353f, 398f)
+    cubicTo(353f, 410f, 340f, 412f, 334f, 405f)
 }
 
-/**
- * Draws the metallic 3.5mm TRS audio jack plug pointing upward from [tipTopCenter].
- */
-private fun DrawScope.drawJackPlug(
-    tipTopCenter: Offset,
-    bodyColor: Color,
-    cableHeight: Float,
-    fadeCable: Boolean = false,
-) {
-    val tipW = 9.dp.toPx()
-    val tipH = 17.dp.toPx()
-    val bodyW = 20.dp.toPx()
-    val bodyH = 24.dp.toPx()
-    val reliefW = 9.5.dp.toPx()
-    val reliefH = 9.dp.toPx()
-    val cableW = 4.6.dp.toPx()
+private val EAR_PATH = buildEarPath()
 
-    drawRoundRect(
-        color = JACK_SILVER,
-        topLeft = Offset(tipTopCenter.x - tipW / 2f, tipTopCenter.y),
-        size = Size(tipW, tipH),
-        cornerRadius = CornerRadius(tipW / 2f, tipW / 2f),
-    )
-    val bandH = 2.4.dp.toPx()
-    drawRect(JACK_BAND, Offset(tipTopCenter.x - tipW / 2f, tipTopCenter.y + tipH * 0.28f), Size(tipW, bandH))
-    drawRect(JACK_BAND, Offset(tipTopCenter.x - tipW / 2f, tipTopCenter.y + tipH * 0.60f), Size(tipW, bandH))
+/** Draws the Hear logo in 720×720 video space. */
+private fun DrawScope.drawVideoLogo(phoneColor: Color, earColor: Color, alpha: Float = 1f) {
+    if (alpha <= 0.005f) return
+    val pCol = phoneColor.copy(alpha = phoneColor.alpha * alpha)
+    val eCol = earColor.copy(alpha = earColor.alpha * alpha)
 
-    val bodyTop = tipTopCenter.y + tipH - 1.dp.toPx()
-    drawRoundRect(
-        color = bodyColor,
-        topLeft = Offset(tipTopCenter.x - bodyW / 2f, bodyTop),
-        size = Size(bodyW, bodyH),
-        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-    )
-    val reliefTop = bodyTop + bodyH - 2.dp.toPx()
-    drawRoundRect(
-        color = bodyColor,
-        topLeft = Offset(tipTopCenter.x - reliefW / 2f, reliefTop),
-        size = Size(reliefW, reliefH),
-        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-    )
+    val arch = Path().apply {
+        moveTo(185f, 420f)
+        lineTo(185f, 350f)
+        arcTo(Rect(185f, 175f, 535f, 525f), 180f, 180f, forceMoveTo = false)
+        lineTo(535f, 420f)
+    }
+    drawPath(arch, pCol, style = Stroke(width = 26f, cap = StrokeCap.Butt))
 
-    if (cableHeight > 0f) {
-        val startY = reliefTop + reliefH - 2.dp.toPx()
-        val endY = startY + cableHeight
-        if (fadeCable) {
-            drawLine(
-                brush = Brush.verticalGradient(
-                    colors = listOf(bodyColor, bodyColor.copy(alpha = 0f)),
-                    startY = startY,
-                    endY = endY,
-                ),
-                start = Offset(tipTopCenter.x, startY),
-                end = Offset(tipTopCenter.x, endY),
-                strokeWidth = cableW,
-                cap = StrokeCap.Round,
-            )
-        } else {
-            drawLine(
-                color = bodyColor,
-                start = Offset(tipTopCenter.x, startY),
-                end = Offset(tipTopCenter.x, endY),
-                strokeWidth = cableW,
-                cap = StrokeCap.Round,
-            )
-        }
+    // Ear cups + inner cushions (exact rects from hear_update_video.py).
+    drawRoundRect(pCol, Offset(165f, 375f), Size(60f, 141f), CornerRadius(30f, 30f))
+    drawRoundRect(pCol, Offset(495f, 375f), Size(60f, 141f), CornerRadius(30f, 30f))
+    drawRoundRect(pCol, Offset(234f, 387f), Size(18f, 120f), CornerRadius(9f, 9f))
+    drawRoundRect(pCol, Offset(468f, 387f), Size(18f, 120f), CornerRadius(9f, 9f))
+
+    drawPath(EAR_PATH, eCol, style = Stroke(width = 27f, cap = StrokeCap.Round))
+}
+
+/** Draws the red audio cable path with round caps/joins in 720×720 space. */
+private fun DrawScope.drawCablePath(path: Path, color: Color = HEAR_LOGO_RED, width: Float = 12f) {
+    drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Draws the 3.5mm TRS jack plug at `(x, y)` in 720×720 space. */
+private fun DrawScope.drawVideoJack(x: Float, y: Float, rotDeg: Float = 0f, alpha: Float = 1f) {
+    if (alpha <= 0.005f) return
+    withTransform({
+        translate(left = x, top = y)
+        rotate(degrees = rotDeg, pivot = Offset.Zero)
+    }) {
+        drawRoundRect(JACK_TIP.copy(alpha = alpha), Offset(-9f, 0f), Size(18f, 36f), CornerRadius(7f, 7f))
+        drawLine(JACK_BAND.copy(alpha = alpha), Offset(-9f, 11f), Offset(9f, 11f), strokeWidth = 4f)
+        drawLine(JACK_BAND.copy(alpha = alpha), Offset(-9f, 22f), Offset(9f, 22f), strokeWidth = 4f)
+        drawRoundRect(HEAR_LOGO_RED.copy(alpha = alpha), Offset(-15f, 32f), Size(30f, 44f), CornerRadius(7f, 7f))
     }
 }
 
 /**
- * Draws the crisp white rectangular cable-tie tag wrapped across the cable, matching
- * the `hear_update_full.mp4` visual style (e.g., `0.0.4` or `FAILED`).
+ * Draws the exact physical white folded cable-tie ribbon tag from `hear_update_video.py`
+ * with drop shadow, folded crease, pendulum swing, and upright auto-flipping text.
  */
-private fun DrawScope.drawCableTag(
+private fun DrawScope.drawRibbonTag(
     measurer: TextMeasurer,
-    text: String,
-    center: Offset,
-    rotationDeg: Float = 0f,
+    x: Float,
+    y: Float,
+    swingDeg: Float,
+    label: String,
+    rotDeg: Float = 0f,
     alpha: Float = 1f,
+    side: Float = 1f,
 ) {
-    if (alpha <= 0.01f) return
+    if (alpha <= 0.005f) return
+    val flip = if (cos(rotDeg * PI / 180.0) < 0.0) 180f else 0f
+    val fontSize = if (label.length > 5) 20.sp else 24.sp
     val layout = measurer.measure(
-        text = text,
+        text = label,
         style = TextStyle(
-            color = TAG_TEXT.copy(alpha = alpha),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.2.sp,
+            color = TAG_INK.copy(alpha = alpha),
+            fontSize = fontSize,
+            fontWeight = FontWeight.Medium,
         ),
     )
-    val padH = 10.dp.toPx()
-    val padV = 4.dp.toPx()
-    val w = layout.size.width + padH * 2f
-    val h = layout.size.height + padV * 2f
-    val topLeft = Offset(center.x - w / 2f, center.y - h / 2f)
 
-    rotate(degrees = rotationDeg, pivot = center) {
-        drawRoundRect(
-            color = TAG_BG.copy(alpha = alpha),
-            topLeft = topLeft,
-            size = Size(w, h),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-        )
-        drawText(
-            textLayoutResult = layout,
-            topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f),
-        )
+    val flag = Path().apply {
+        moveTo(-11f, 86f)
+        lineTo(104f, 80f)
+        quadraticTo(116f, 80f, 116f, 91f)
+        lineTo(116f, 108f)
+        quadraticTo(116f, 119f, 105f, 119f)
+        lineTo(11f, 122f)
+        lineTo(-11f, 122f)
+        close()
+    }
+    val fold = Path().apply {
+        moveTo(-11f, 86f)
+        quadraticTo(0f, 90f, 11f, 86f)
+        lineTo(11f, 122f)
+        quadraticTo(0f, 126f, -11f, 122f)
+        close()
+    }
+
+    withTransform({
+        translate(left = x, top = y)
+        rotate(degrees = rotDeg, pivot = Offset.Zero)
+        rotate(degrees = swingDeg * 0.35f, pivot = Offset(0f, 104f))
+    }) {
+        withTransform({
+            scale(scaleX = side, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            withTransform({ translate(left = 3f, top = 5f) }) {
+                drawPath(flag, Color.Black.copy(alpha = 0.45f * alpha))
+            }
+            drawPath(flag, TAG_PAPER.copy(alpha = alpha))
+            drawPath(fold, TAG_FOLD.copy(alpha = alpha))
+        }
+        withTransform({
+            translate(left = 64f * side, top = 101f)
+            rotate(degrees = flip - 3f * side, pivot = Offset.Zero)
+        }) {
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f),
+            )
+        }
     }
 }
 
-/** Draws the thick solid white 8-tooth Settings gear used in the Maybe Later morph. */
-private fun DrawScope.drawSolidGear(
-    center: Offset,
-    outerR: Float,
-    color: Color,
+/** Draws the hanging jack + curved cable + swinging folded ribbon tag. */
+private fun DrawScope.drawHangingJack(
+    measurer: TextMeasurer,
+    x: Float,
+    y: Float,
+    timeSec: Float,
+    label: String,
+    rotDeg: Float = 0f,
+    showCable: Boolean = true,
+    amp: Float = 6f,
+    alpha: Float = 1f,
 ) {
-    val teeth = 8
-    val innerR = outerR * 0.74f
-    val halfTooth = 11.0 * PI / 180.0
-    val gearPath = Path()
-    for (i in 0 until teeth) {
-        val base = (i * 360.0 / teeth) * PI / 180.0
-        val a1 = base - halfTooth * 1.48
-        val a2 = base - halfTooth * 0.85
-        val a3 = base + halfTooth * 0.85
-        val a4 = base + halfTooth * 1.48
-        val p1 = Offset(center.x + (cos(a1) * innerR).toFloat(), center.y + (sin(a1) * innerR).toFloat())
-        val p2 = Offset(center.x + (cos(a2) * outerR).toFloat(), center.y + (sin(a2) * outerR).toFloat())
-        val p3 = Offset(center.x + (cos(a3) * outerR).toFloat(), center.y + (sin(a3) * outerR).toFloat())
-        val p4 = Offset(center.x + (cos(a4) * innerR).toFloat(), center.y + (sin(a4) * innerR).toFloat())
-        if (i == 0) gearPath.moveTo(p1.x, p1.y) else gearPath.lineTo(p1.x, p1.y)
-        gearPath.lineTo(p2.x, p2.y)
-        gearPath.lineTo(p3.x, p3.y)
-        gearPath.lineTo(p4.x, p4.y)
+    if (showCable) {
+        val c = Path().apply {
+            moveTo(x, y + 74f)
+            quadraticTo(x, (y + 800f) / 2f, 360f, 760f)
+        }
+        drawCablePath(c, HEAR_LOGO_RED.copy(alpha = alpha))
     }
-    gearPath.close()
-    // Outer white ring body with rounded teeth + dark circular cutout for the red ear.
-    drawPath(gearPath, color, style = Stroke(width = 4.dp.toPx(), join = StrokeJoin.Round))
-    drawPath(gearPath, color)
-    drawCircle(Color(0xFF0C0C0C), radius = outerR * 0.56f, center = center)
+    drawVideoJack(x, y, rotDeg, alpha)
+    drawRibbonTag(measurer, x, y, amp * sin(timeSec * 3.4f), label, rotDeg, alpha)
 }
 
 /**
- * Available state: muted Hear logo with the red 3.5mm jack hovering below carrying
- * the crisp white cable-tie tag showing only the version (e.g. `0.0.4`).
- * When [pluggingIn] becomes true, the jack shoots up and snaps into the logo before
- * firing [onPlugFinished] into Downloading.
+ * Available state: exact `available` + `plug` choreography from `hear_update_video.py`.
+ * The red 3.5mm jack slides up gently wearing its folded white ribbon tag (`0.0.4`).
+ * When [pluggingIn] flips true, the jack performs the anticipation recoil dip
+ * (`535 → 600`), slams upward (`600 → 507`), and bumps the Hear logo `-12px` on impact.
  */
 @Composable
 internal fun AvailableJackHero(
@@ -280,68 +247,54 @@ internal fun AvailableJackHero(
     onPlugFinished: () -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
-    val inf = rememberInfiniteTransition(label = "availHover")
-    val hoverY by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = -8f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "hoverY",
-    )
+    val intro = remember { Animatable(0f) }
+    val plugTime = remember { Animatable(0f) }
 
-    val plugProgress = remember { Animatable(0f) }
-    val ripple = remember { Animatable(0f) }
-
+    LaunchedEffect(Unit) {
+        intro.animateTo(1f, tween(850, easing = FastOutSlowInEasing))
+    }
     LaunchedEffect(pluggingIn) {
         if (pluggingIn) {
-            plugProgress.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow))
-            ripple.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+            plugTime.animateTo(0.92f, tween(920, easing = LinearEasing))
             onPlugFinished()
         }
     }
 
-    val p = plugProgress.value
-    val jackOffsetDp = if (pluggingIn) (1f - p) * 44f else 44f + hoverY
+    val inf = rememberInfiniteTransition(label = "availClock")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat() * 10f,
+        animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "t",
+    )
 
-    Canvas(modifier = Modifier.size(320.dp)) {
-        val logoSize = size.minDimension * 0.72f
-        val logoTopLeft = Offset((size.width - logoSize) / 2f, size.height * 0.02f)
-        val centerX = size.width / 2f
-        val portY = logoTopLeft.y + logoSize * 0.73f
+    val tSec = phase
+    val pt = plugTime.value
+    val y = if (!pluggingIn) {
+        lerpF(720f, 535f, intro.value) + 6f * sin(tSec * 3f)
+    } else if (pt < 0.35f) {
+        lerpF(535f, 600f, easeInOutCubic(pt / 0.35f)) + 6f * sin(2.4f * 3f) * (1f - (pt / 0.35f).coerceIn(0f, 1f))
+    } else {
+        val q = ((pt - 0.35f) / 0.30f).coerceIn(0f, 1f)
+        lerpF(600f, 507f, q * q)
+    }
+    val bump = if (pluggingIn) -12f * sin(PI * ((pt - 0.65f) / 0.25f).coerceIn(0f, 1f)).toFloat() else 0f
 
-        // Snap-in contact ripple.
-        if (ripple.value > 0f && ripple.value < 1f) {
-            drawCircle(
-                color = HEAR_LOGO_RED.copy(alpha = (1f - ripple.value) * 0.65f),
-                radius = (16f + ripple.value * 72f).dp.toPx(),
-                center = Offset(centerX, portY),
-                style = Stroke(width = 3.dp.toPx()),
-            )
+    Canvas(modifier = Modifier.size(340.dp)) {
+        inVideoSpace {
+            withTransform({ translate(left = 0f, top = bump) }) {
+                drawVideoLogo(HEAR_GRAY, HEAR_GRAY)
+            }
+            drawHangingJack(measurer, 360f, y, tSec, version)
         }
-
-        drawHearLogo(HEAR_MUTED_PHONE, HEAR_MUTED_EAR, logoSize, logoTopLeft)
-
-        val tipY = portY + jackOffsetDp.dp.toPx()
-        drawJackPlug(
-            tipTopCenter = Offset(centerX, tipY),
-            bodyColor = HEAR_LOGO_RED,
-            cableHeight = 96.dp.toPx(),
-            fadeCable = true,
-        )
-        drawCableTag(
-            measurer = measurer,
-            text = version,
-            center = Offset(centerX + 24.dp.toPx(), tipY + 62.dp.toPx()),
-        )
     }
 }
 
 /**
- * Downloading state: exact `hear_update_full.mp4` look rendered natively in crisp 60fps
- * Canvas driven directly by the REAL download [progress] (`0f..1f`).
- * - Headphones + ear fill smoothly bottom-to-top in vibrant red + crisp white.
- * - Glowing equalizer waveform bars pulse on both sides of the plugged-in cable.
- * - White data dots travel upward along the red cable into the logo.
- * - White cable-tie tag displays ONLY the [version] (no `%` clutter!).
+ * Downloading state: live Compose canvas faithfully matching `hear_update_video.py`.
+ * - Logo fills smoothly bottom-to-top (`516 - 356 * progress`) in red + white.
+ * - Pulsing red/gray equalizer waveform flanks the cable.
+ * - Plugged-in jack stays connected wearing the white ribbon tag with ONLY [version] (no `%`!).
  */
 @Composable
 internal fun DownloadingJackHero(
@@ -354,355 +307,290 @@ internal fun DownloadingJackHero(
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "dlFill",
     )
-    val inf = rememberInfiniteTransition(label = "dlMotion")
+    val inf = rememberInfiniteTransition(label = "dlClock")
     val wavePhase by inf.animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
         label = "wave",
+    )
+    val sway by inf.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1850, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "sway",
     )
     val dotFlow by inf.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
         label = "dots",
     )
 
-    Canvas(modifier = Modifier.size(320.dp)) {
-        val logoSize = size.minDimension * 0.72f
-        val logoTopLeft = Offset((size.width - logoSize) / 2f, size.height * 0.02f)
-        val centerX = size.width / 2f
-        val portY = logoTopLeft.y + logoSize * 0.73f
-
-        // Base muted logo underneath.
-        drawHearLogo(HEAR_MUTED_PHONE, HEAR_MUTED_EAR, logoSize, logoTopLeft)
-
-        // Live bottom-to-top fill clip spanning the logo's actual drawn vertical range (y: 216..804 of 1024).
-        val logoVisualTop = logoTopLeft.y + logoSize * (200f / 1024f)
-        val logoVisualBottom = logoTopLeft.y + logoSize * (805f / 1024f)
-        val fillTop = logoVisualBottom - (logoVisualBottom - logoVisualTop) * smoothProgress
-
-        if (smoothProgress > 0.005f) {
-            clipRect(left = 0f, top = fillTop, right = size.width, bottom = logoVisualBottom + 8.dp.toPx()) {
-                drawHearLogo(HEAR_LOGO_RED, Color.White, logoSize, logoTopLeft)
+    Canvas(modifier = Modifier.size(340.dp)) {
+        inVideoSpace {
+            // Base gray logo + bottom-to-top live fill.
+            drawVideoLogo(HEAR_GRAY, HEAR_GRAY)
+            val fillY = 516f - 356f * smoothProgress
+            if (smoothProgress > 0.005f) {
+                clipRect(left = 0f, top = fillY, right = 720f, bottom = 720f) {
+                    drawVideoLogo(HEAR_LOGO_RED, Color.White)
+                }
             }
-        }
 
-        // Pulsing horizontal equalizer waveform bars flanking the cable.
-        val waveY = portY + 62.dp.toPx()
-        val barCount = 12
-        val barSpacing = 7.5.dp.toPx()
-        val barW = 3.dp.toPx()
-        for (side in listOf(-1, 1)) {
-            for (i in 0 until barCount) {
-                val dist = 28.dp.toPx() + i * barSpacing
-                val x = centerX + side * dist
-                val env = (1f - i.toFloat() / barCount)
-                val wave = 0.25f + 0.75f * abs(sin(wavePhase + i * 0.55f + (if (side == 1) 1.2f else 0f)))
-                val h = (4f + 22f * env * wave).dp.toPx()
-                val lit = (i.toFloat() / barCount) <= smoothProgress + 0.15f
-                drawLine(
-                    color = if (lit) HEAR_LOGO_RED.copy(alpha = 0.45f + 0.55f * env) else Color(0xFF45454E),
-                    start = Offset(x, waveY - h / 2f),
-                    end = Offset(x, waveY + h / 2f),
-                    strokeWidth = barW,
-                    cap = StrokeCap.Round,
-                )
+            // Flanking pulsing equalizer waveform bars.
+            val waveY = 610f
+            for (side in listOf(-1, 1)) {
+                for (i in 0 until 12) {
+                    val x = 360f + side * (56f + i * 16f)
+                    val env = 1f - i / 12f
+                    val amp = 0.25f + 0.75f * abs(sin(wavePhase + i * 0.55f + (if (side == 1) 1.1f else 0f)))
+                    val h = 10f + 46f * env * amp
+                    val lit = (i / 12f) <= smoothProgress + 0.14f
+                    drawLine(
+                        color = if (lit) HEAR_LOGO_RED.copy(alpha = 0.45f + 0.55f * env) else Color(0xFF45454E),
+                        start = Offset(x, waveY - h / 2f),
+                        end = Offset(x, waveY + h / 2f),
+                        strokeWidth = 6f,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
+
+            // Solid plugged-in jack + cable.
+            val cable = Path().apply {
+                moveTo(360f, 581f)
+                lineTo(360f, 760f)
+            }
+            drawCablePath(cable)
+            drawVideoJack(360f, 507f)
+
+            // Crisp white data dots rising along the cable.
+            listOf(0f, 0.5f).forEach { off ->
+                val t = (dotFlow + off) % 1f
+                val y = lerpF(740f, 575f, t)
+                drawCircle(Color.White.copy(alpha = sin(t * PI).toFloat()), radius = 5.5f, center = Offset(360f, y))
+            }
+
+            // Folded white ribbon tag with ONLY version (no % on the tag!).
+            drawRibbonTag(measurer, 360f, 507f, 3f * sway, version)
         }
-
-        // Plugged-in red audio jack + solid cable running down.
-        val tipY = portY + 4.dp.toPx()
-        val cableLen = 96.dp.toPx()
-        drawJackPlug(
-            tipTopCenter = Offset(centerX, tipY),
-            bodyColor = HEAR_LOGO_RED,
-            cableHeight = cableLen,
-            fadeCable = true,
-        )
-
-        // Two crisp white data dots flowing upward along the cable into the logo.
-        val cableTop = tipY + 48.dp.toPx()
-        val cableBottom = cableTop + 72.dp.toPx()
-        listOf(0f, 0.5f).forEach { offset ->
-            val t = (dotFlow + offset) % 1f
-            val y = cableBottom - (cableBottom - cableTop) * t
-            val alpha = sin(t * PI).toFloat()
-            drawCircle(Color.White.copy(alpha = alpha), radius = 2.6.dp.toPx(), center = Offset(centerX, y))
-        }
-
-        // Clean white cable-tie tag keeping ONLY the version (no % on the tag!).
-        drawCableTag(
-            measurer = measurer,
-            text = version,
-            center = Offset(centerX + 26.dp.toPx(), waveY),
-        )
     }
 }
 
+private data class BreakBit(val angle: Float, val radius: Float, val color: Color)
+
 /**
- * Failed state: the wire snaps cleanly ONCE in the middle, leaving one tilted broken
- * plug stub and one dropped lower cable wearing the white `FAILED` tag, with the logo
- * resting muted gray (zero repeated shaking or re-breaking!).
+ * Failed state: exact single-snap break from `hear_update_video.py`.
+ * Plays ONCE and comes to a calm, clean rest — zero repeated breaking or jitter!
  */
 @Composable
 internal fun FailedBrokenJackHero() {
     val measurer = rememberTextMeasurer()
-    val snap = remember { Animatable(0f) }
-    val sparks = remember { Animatable(0f) }
+    val bits = remember {
+        val rng = Random(3)
+        List(22) {
+            BreakBit(
+                angle = rng.nextFloat() * 6.283f,
+                radius = 60f + rng.nextFloat() * 130f,
+                color = if (rng.nextBoolean()) Color.White else HEAR_LOGO_RED,
+            )
+        }
+    }
+    val clock = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        delay(100L)
-        launch { snap.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
-        sparks.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        clock.animateTo(2.5f, tween(1800, easing = LinearEasing))
     }
 
-    val s = snap.value
+    val t = clock.value
+    val q = (t / 0.9f).coerceIn(0f, 1f)
+    val shakeX = 12f * sin(t * 45f) * (1f - q)
+    val drainLevel = 0.62f * (1f - segEase(t, 0.2f, 1.2f))
 
-    Canvas(modifier = Modifier.size(320.dp)) {
-        val logoSize = size.minDimension * 0.72f
-        val centerX = size.width / 2f
-        val logoTopLeft = Offset((size.width - logoSize) / 2f, size.height * 0.02f)
-        val portY = logoTopLeft.y + logoSize * 0.73f
-        val breakY = portY + 58.dp.toPx()
-
-        // Logo settles calmly to muted gray.
-        val phoneCol = lerpColor(HEAR_LOGO_RED, HEAR_MUTED_PHONE, s)
-        val earCol = lerpColor(Color.White, HEAR_MUTED_EAR, s)
-        drawHearLogo(phoneCol, earCol, logoSize, logoTopLeft)
-
-        // Upper half (plug + short stub) cleanly snaps once and tilts left.
-        val upperTx = -9.dp.toPx() * s
-        val upperTy = -2.dp.toPx() * s
-        val upperPivotY = breakY - 6.dp.toPx()
-        withTransform({
-            translate(left = upperTx, top = upperTy)
-            rotate(degrees = -22f * s, pivot = Offset(centerX, upperPivotY))
-        }) {
-            drawJackPlug(
-                tipTopCenter = Offset(centerX, portY + 4.dp.toPx()),
-                bodyColor = HEAR_LOGO_RED,
-                cableHeight = 14.dp.toPx(),
-                fadeCable = false,
-            )
-        }
-
-        // Lower half drops cleanly once and tilts right with the white FAILED tag.
-        val lowerTx = 8.dp.toPx() * s
-        val lowerTy = 18.dp.toPx() * s
-        val lowerPivotY = breakY + 18.dp.toPx()
-        withTransform({
-            translate(left = lowerTx, top = lowerTy)
-            rotate(degrees = 14f * s, pivot = Offset(centerX, lowerPivotY))
-        }) {
-            drawLine(
-                brush = Brush.verticalGradient(
-                    colors = listOf(HEAR_LOGO_RED, HEAR_LOGO_RED.copy(alpha = 0f)),
-                    startY = breakY + 8.dp.toPx(),
-                    endY = breakY + 72.dp.toPx(),
-                ),
-                start = Offset(centerX, breakY + 8.dp.toPx()),
-                end = Offset(centerX, breakY + 72.dp.toPx()),
-                strokeWidth = 4.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            drawCableTag(
-                measurer = measurer,
-                text = "FAILED",
-                center = Offset(centerX + 8.dp.toPx(), breakY + 26.dp.toPx()),
-                rotationDeg = -18f * s,
-            )
-        }
-
-        // Single clean spark flash right at the snap moment.
-        val sp = sparks.value
-        if (sp > 0f && sp < 1f) {
-            val angles = listOf(-145f, -105f, -55f, -15f, 40f, 155f, 200f)
-            angles.forEachIndexed { idx, deg ->
-                val rad = deg * (PI / 180.0)
-                val dist = (8f + sp * (36f + (idx % 3) * 10f)).dp.toPx()
-                val pos = Offset(
-                    centerX + (cos(rad) * dist).toFloat(),
-                    breakY + (sin(rad) * dist).toFloat(),
-                )
-                drawCircle(
-                    color = (if (idx % 2 == 0) Color.White else HEAR_LOGO_RED).copy(alpha = 1f - sp),
-                    radius = (3f - sp * 1.8f).dp.toPx(),
-                    center = pos,
-                )
+    Canvas(modifier = Modifier.size(340.dp)) {
+        inVideoSpace {
+            withTransform({ translate(left = shakeX, top = 0f) }) {
+                drawVideoLogo(HEAR_GRAY, HEAR_GRAY)
+                if (drainLevel > 0.005f) {
+                    clipRect(0f, 516f - 356f * drainLevel, 720f, 720f) {
+                        drawVideoLogo(HEAR_LOGO_RED, Color.White)
+                    }
+                }
             }
+
+            // Lower snapped cable half.
+            val lower = Path().apply {
+                moveTo(360f, 600f + 40f * q)
+                quadraticTo(360f + 50f * q, 690f, 360f, 760f)
+            }
+            drawCablePath(lower)
+
+            // Upper tilted jack + torn red plug collar.
+            drawVideoJack(360f, 507f, rotDeg = 14f * q)
+            if (q > 0f) {
+                val stub = Path().apply {
+                    moveTo(360f, 583f)
+                    lineTo(360f - 4f * q, 598f)
+                }
+                drawCablePath(stub)
+                val bx = 360f - 45f * q
+                val by = 507f + 40f * q * q
+                withTransform({
+                    translate(left = bx, top = by)
+                    rotate(degrees = -38f * q, pivot = Offset.Zero)
+                }) {
+                    drawRoundRect(HEAR_LOGO_RED, Offset(-15f, 0f), Size(30f, 20f), CornerRadius(6f, 6f))
+                }
+            }
+
+            // Gravity-falling burst bits (fade out once).
+            if (q < 1f) {
+                bits.forEach { b ->
+                    drawCircle(
+                        color = b.color.copy(alpha = (1f - q).coerceIn(0f, 1f)),
+                        radius = 4f,
+                        center = Offset(
+                            360f + cos(b.angle) * b.radius * q,
+                            590f + sin(b.angle) * b.radius * q + 90f * q * q,
+                        ),
+                    )
+                }
+            }
+
+            // Physical folded white FAILED tag swings gently once to rest.
+            val swing = 12f * sin(t * 9f) * (1f - (t / 2.5f).coerceIn(0f, 1f))
+            drawRibbonTag(measurer, 360f - 30f * q, 507f + 60f * q, swing, "FAILED", rotDeg = -15f * q)
         }
     }
 }
 
 /**
- * Ready state: cinematic finish transformation inspired by `hear_update_full.mp4`!
- * 1. Red jack unplugs smoothly downward (carrying the version tag cleanly away).
- * 2. Headphones + ear pop vibrantly red + white with a crisp spring settle.
- * 3. Glowing halo sparkle burst expands cleanly once.
- * 4. Twin symmetrical red soundwave arcs pulse smoothly outward from both ear cups.
- * 5. Diagonal glossy light sweep glides cleanly across the freshly loaded logo.
+ * Ready state: upgraded, crisp, genuinely fresh finish transformation!
+ * 1. Brief power-surge pop + white ring flash as the cable cleanly ejects downward.
+ * 2. Shape-masked glossy diagonal light sweep (`BlendMode.SrcAtop` — ZERO ugly square wash!).
+ * 3. Smooth expanding concentric stereo bass rings from the center AND twin curved arcs
+ *    radiating cleanly off both left and right ear cups.
+ * 4. Settles into a crisp vibrant red + white Hear emblem gently breathing.
  */
 @Composable
 internal fun ReadyUnplugFreshHero(version: String) {
     val measurer = rememberTextMeasurer()
-    val unplug = remember { Animatable(0f) }
-    val popScale = remember { Animatable(0.92f) }
-    val burst = remember { Animatable(0f) }
-    val shine = remember { Animatable(-0.6f) }
-    val soundWaves = remember { Animatable(0f) }
+    val clock = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch { unplug.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
-        launch {
-            delay(140L)
-            popScale.animateTo(1.07f, tween(210, easing = FastOutSlowInEasing))
-            popScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow))
-        }
-        launch {
-            delay(100L)
-            burst.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-        }
-        launch {
-            delay(520L)
-            soundWaves.animateTo(1f, tween(950, easing = FastOutSlowInEasing))
-        }
-        launch {
-            delay(460L)
-            shine.animateTo(1.6f, tween(850, easing = FastOutSlowInEasing))
-        }
+        clock.animateTo(2.6f, tween(2600, easing = LinearEasing))
     }
 
-    val inf = rememberInfiniteTransition(label = "readyLoop")
-    val ambientWave by inf.animateFloat(
+    val inf = rememberInfiniteTransition(label = "readyAmbient")
+    val breath by inf.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "ambientWave",
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath",
+    )
+    val ambientArc by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing), RepeatMode.Restart),
+        label = "ambientArc",
     )
 
-    Canvas(modifier = Modifier.size(320.dp)) {
-        val logoSize = size.minDimension * 0.70f
-        val centerX = size.width / 2f
-        val logoTopLeft = Offset((size.width - logoSize) / 2f, size.height * 0.04f)
-        val logoCenter = Offset(centerX, logoTopLeft.y + logoSize * 0.50f)
-        val portY = logoTopLeft.y + logoSize * 0.73f
+    val t = clock.value
+    val ejectY = lerpF(507f, 558f, segEase(t, 0f, 0.28f)) + lerpF(0f, 290f, segEase(t, 0.28f, 0.95f))
+    val jackAlpha = 1f - segEase(t, 0.38f, 0.90f)
+    val pop = 1f + 0.10f * sin(PI * ((t - 0.30f) / 0.50f).coerceIn(0f, 1f)).toFloat() + 0.015f * breath
+    val shineX = -160f + 960f * ((t - 0.55f) / 0.95f).coerceIn(0f, 1f)
+    val shineActive = t in 0.55f..1.52f
 
-        // Soft glowing red aura behind the freshly updated logo.
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(HEAR_LOGO_RED.copy(alpha = 0.24f), Color.Transparent),
-                center = logoCenter,
-                radius = size.minDimension * 0.46f,
-            ),
-            radius = size.minDimension * 0.46f,
-            center = logoCenter,
-        )
-
-        // Celebratory expanding ring + sparkle dust on completion.
-        val b = burst.value
-        if (b > 0f && b < 1f) {
+    Canvas(modifier = Modifier.size(340.dp)) {
+        inVideoSpace {
+            // Soft clean halo centered on the freshly loaded logo.
             drawCircle(
-                color = HEAR_LOGO_RED.copy(alpha = (1f - b) * 0.75f),
-                radius = logoSize * (0.38f + 0.26f * b),
-                center = logoCenter,
-                style = Stroke(width = (3.5f - b * 2.2f).dp.toPx()),
-            )
-            val count = 18
-            for (i in 0 until count) {
-                val angle = (i * 360f / count) * (PI / 180.0)
-                val jitter = (i % 3) * 0.08f
-                val dist = logoSize * (0.40f + (0.28f + jitter) * b)
-                val pos = Offset(
-                    logoCenter.x + (cos(angle) * dist).toFloat(),
-                    logoCenter.y + (sin(angle) * dist).toFloat(),
-                )
-                val c = if (i % 2 == 0) Color.White else HEAR_LOGO_RED
-                drawCircle(c.copy(alpha = 1f - b), radius = (3.4f - b * 2f).dp.toPx(), center = pos)
-            }
-        }
-
-        // Twin soundwave arcs radiating outward from left and right ear cups (fresh sound!).
-        val waveP = if (soundWaves.value < 1f) soundWaves.value else ambientWave
-        val waveAlpha = (1f - waveP) * 0.75f
-        if (waveAlpha > 0.02f) {
-            val leftCup = Offset(logoTopLeft.x + logoSize * 0.22f, logoTopLeft.y + logoSize * 0.66f)
-            val rightCup = Offset(logoTopLeft.x + logoSize * 0.78f, logoTopLeft.y + logoSize * 0.66f)
-            listOf(1f, 0.55f).forEach { factor ->
-                val r = (18f + waveP * 56f * factor).dp.toPx()
-                val arcSize = Size(r * 2f, r * 2f)
-                val a = waveAlpha * factor
-                drawArc(
-                    color = HEAR_LOGO_RED.copy(alpha = a),
-                    startAngle = 145f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = Offset(leftCup.x - r, leftCup.y - r),
-                    size = arcSize,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = HEAR_LOGO_RED.copy(alpha = a),
-                    startAngle = -35f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = Offset(rightCup.x - r, rightCup.y - r),
-                    size = arcSize,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-
-        // Vibrant freshly loaded Hear logo.
-        withTransform({
-            scale(popScale.value, popScale.value, pivot = logoCenter)
-        }) {
-            drawHearLogo(HEAR_LOGO_RED, Color.White, logoSize, logoTopLeft)
-        }
-
-        // Diagonal glossy shine sweep across the freshly updated headphones.
-        val sh = shine.value
-        if (sh > -0.55f && sh < 1.55f) {
-            val bandX = logoTopLeft.x + logoSize * sh
-            val bandW = logoSize * 0.28f
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.20f), Color.Transparent),
-                    start = Offset(bandX - bandW, logoTopLeft.y),
-                    end = Offset(bandX + bandW, logoTopLeft.y + logoSize),
+                brush = Brush.radialGradient(
+                    colors = listOf(HEAR_LOGO_RED.copy(alpha = 0.20f + 0.08f * breath), Color.Transparent),
+                    center = Offset(360f, 360f),
+                    radius = 290f,
                 ),
-                topLeft = logoTopLeft,
-                size = Size(logoSize, logoSize),
+                radius = 290f,
+                center = Offset(360f, 360f),
             )
-        }
 
-        // Red jack cleanly unplugs downward and fades out, showing the update is detached & done.
-        val u = unplug.value
-        val jackAlpha = (1f - u).coerceIn(0f, 1f)
-        if (jackAlpha > 0.02f) {
-            val jackY = portY + (4f + u * 66f).dp.toPx()
-            drawJackPlug(
-                tipTopCenter = Offset(centerX, jackY),
-                bodyColor = HEAR_LOGO_RED.copy(alpha = jackAlpha),
-                cableHeight = 64.dp.toPx(),
-                fadeCable = true,
-            )
-            drawCableTag(
-                measurer = measurer,
-                text = version,
-                center = Offset(centerX + 24.dp.toPx(), jackY + 58.dp.toPx()),
-                alpha = jackAlpha,
-            )
+            // Crisp expanding shockwave rings right at eject/completion.
+            listOf(0.18f, 0.42f).forEachIndexed { idx, startT ->
+                val rq = ((t - startT) / 0.85f).coerceIn(0f, 1f)
+                if (rq > 0f && rq < 1f) {
+                    val col = if (idx == 0) Color.White else HEAR_LOGO_RED
+                    drawCircle(
+                        color = col.copy(alpha = (1f - rq) * 0.55f),
+                        radius = 120f + 195f * easeInOutCubic(rq),
+                        center = Offset(360f, 360f),
+                        style = Stroke(width = (10f - 7f * rq)),
+                    )
+                }
+            }
+
+            // Three staggered curved stereo soundwave arcs radiating from left and right ear cups.
+            for (i in 0 until 3) {
+                val q = if (t < 2.2f) {
+                    ((t - 0.55f - i * 0.22f) / 1.0f).coerceIn(0f, 1f)
+                } else {
+                    (ambientArc + i / 3f) % 1f
+                }
+                if (q > 0f && q < 1f) {
+                    val d = 16f + 98f * q
+                    val o = sin(PI * q).toFloat() * 0.85f
+                    val lw = Path().apply {
+                        moveTo(150f - d, 390f)
+                        quadraticTo(116f - d, 445f, 150f - d, 500f)
+                    }
+                    val rw = Path().apply {
+                        moveTo(570f + d, 390f)
+                        quadraticTo(604f + d, 445f, 570f + d, 500f)
+                    }
+                    drawPath(lw, HEAR_LOGO_RED.copy(alpha = o), style = Stroke(width = 9f, cap = StrokeCap.Round))
+                    drawPath(rw, HEAR_LOGO_RED.copy(alpha = o), style = Stroke(width = 9f, cap = StrokeCap.Round))
+                }
+            }
+
+            // Vibrant freshly loaded Hear logo with SHAPE-MASKED glossy diagonal shine (zero rectangle seam!).
+            withTransform({
+                scale(pop, pop, pivot = Offset(360f, 350f))
+            }) {
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(0f, 0f, 720f, 720f), Paint())
+                    drawVideoLogo(HEAR_LOGO_RED, Color.White)
+                    if (shineActive) {
+                        val band = Path().apply {
+                            moveTo(shineX, 0f)
+                            lineTo(shineX + 96f, 0f)
+                            lineTo(shineX - 24f, 720f)
+                            lineTo(shineX - 120f, 720f)
+                            close()
+                        }
+                        drawPath(band, Color.White.copy(alpha = 0.68f), blendMode = BlendMode.SrcAtop)
+                    }
+                    canvas.restore()
+                }
+            }
+
+            // Ejected red jack carrying version tag gracefully downward.
+            if (jackAlpha > 0.01f) {
+                drawHangingJack(measurer, 360f, ejectY, t, version, alpha = jackAlpha)
+            }
         }
     }
 }
 
 /**
- * Maybe later choreography inspired directly by `hear_update_full.mp4` (WITHOUT the "1" badge!):
- * 1. Gray headphones morph into a crisp solid WHITE 8-tooth Settings gear while the RED ear
- *    stays centered right inside the gear.
- * 2. The red audio jack cable rises from the bottom and winds cleanly TWICE around the gear,
- *    resting its silver tip + white version tag at the upper right.
+ * Maybe later choreography: exact geometric morph + spiral double-coil cable from
+ * `hear_update_video.py`, with **NO `"1"` badge**.
+ * 1. Jack drops gently away (`0..0.5s`).
+ * 2. Headphones' 2 ear cups morph directly into gear teeth while 6 more teeth grow out,
+ *    the arch closes into a crisp white circle rotating 180°, and the RED ear counter-rotates
+ *    upright right inside the gear (`0.5..1.7s`).
+ * 3. Red cable spirals tightly around the gear (`a = PI/2 + q * PI * 3.3, r = 262 - 34*q`)
+ *    carrying the swinging white ribbon tag (`version`).
  */
 @Composable
 internal fun LaterWindToSettingsHero(
@@ -710,160 +598,124 @@ internal fun LaterWindToSettingsHero(
     onFinished: (() -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer()
-    val morph = remember { Animatable(0f) }
-    val wind = remember { Animatable(0f) }
-    val captionAlpha = remember { Animatable(0f) }
+    val clock = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch { morph.animateTo(1f, tween(580, easing = FastOutSlowInEasing)) }
-        launch {
-            delay(360L)
-            wind.animateTo(1f, tween(1150, easing = FastOutSlowInEasing))
-        }
-        launch {
-            delay(1050L)
-            captionAlpha.animateTo(1f, tween(360))
-        }
-        if (onFinished != null) {
-            delay(2350L)
-            onFinished()
-        }
+        clock.animateTo(4.6f, tween(4600, easing = LinearEasing))
+        onFinished?.invoke()
     }
 
+    val t = clock.value
+    val captionAlpha = ((t - 3.3f) / 0.45f).coerceIn(0f, 1f)
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier.size(310.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height * 0.45f)
-                val logoSize = size.minDimension * 0.62f
-                val logoTopLeft = Offset(center.x - logoSize / 2f, center.y - logoSize * 0.52f)
-                val m = morph.value
+        Canvas(modifier = Modifier.size(340.dp)) {
+            inVideoSpace {
+                if (t < 0.5f) {
+                    drawVideoLogo(HEAR_GRAY, HEAR_GRAY)
+                    drawHangingJack(measurer, 360f, lerpF(535f, 800f, segEase(t, 0f, 0.5f)), t, version)
+                } else {
+                    val u = ((t - 0.5f) / 1.2f).coerceIn(0f, 1f)
+                    val q = easeInOutCubic((u * 1.4f).coerceIn(0f, 1f))
+                    val outAlpha = 1f - (u * 3f).coerceIn(0f, 1f)
+                    val inAlpha = (u * 3f).coerceIn(0f, 1f)
 
-                // Outgoing muted headphones shrink & turn as they morph into the white gear.
-                if (m < 0.78f) {
-                    val phoneA = (1f - m / 0.78f).coerceIn(0f, 1f)
-                    val s = 1f - 0.30f * m
-                    withTransform({
-                        scale(s, s, pivot = center)
-                        rotate(m * 45f, pivot = center)
-                    }) {
-                        drawHearLogo(
-                            phoneColor = HEAR_MUTED_PHONE.copy(alpha = phoneA),
-                            earColor = Color.Transparent,
-                            boxSize = logoSize,
-                            topLeft = logoTopLeft,
-                        )
-                    }
-                }
-
-                // Incoming solid crisp WHITE Settings gear pops in with a smooth quarter turn.
-                if (m > 0.16f) {
-                    val gm = ((m - 0.16f) / 0.84f).coerceIn(0f, 1f)
-                    val gearR = size.minDimension * 0.27f
-                    withTransform({
-                        scale(0.68f + 0.32f * gm, 0.68f + 0.32f * gm, pivot = center)
-                        rotate(-90f + 90f * gm, pivot = center)
-                    }) {
-                        drawSolidGear(center = center, outerR = gearR, color = Color(0xFFEDEDED).copy(alpha = gm))
-                    }
-                }
-
-                // Red ear stays centered inside the gear as it turns vibrant Hear red.
-                val earColor = lerpColor(HEAR_MUTED_EAR, HEAR_LOGO_RED, m)
-                val earScale = 0.76f * (logoSize / 1024f)
-                withTransform({
-                    translate(left = center.x - 512f * earScale, top = center.y - 575f * earScale)
-                    scale(earScale, earScale, pivot = Offset.Zero)
-                }) {
-                    drawEarGlyph(earColor)
-                }
-
-                // Red audio cable rising from the bottom and winding TWICE around the white gear (NO "1" badge!).
-                val w = wind.value
-                if (w > 0f) {
-                    val outerCoilR = size.minDimension * 0.35f
-                    val innerCoilR = size.minDimension * 0.32f
-                    val cableW = 4.6.dp.toPx()
-
-                    // Vertical feed line from bottom edge into coil start.
-                    val coilBottomY = center.y + outerCoilR
-                    val feedBottomY = size.height
-                    drawLine(
-                        color = HEAR_LOGO_RED,
-                        start = Offset(center.x, feedBottomY),
-                        end = Offset(center.x, coilBottomY),
-                        strokeWidth = cableW,
-                        cap = StrokeCap.Round,
-                    )
-
-                    // First full outer loop (0..360° clockwise starting from bottom).
-                    val loop1 = (w * 2f).coerceIn(0f, 1f)
-                    drawArc(
-                        color = HEAR_LOGO_RED,
-                        startAngle = 90f,
-                        sweepAngle = 360f * loop1,
-                        useCenter = false,
-                        topLeft = Offset(center.x - outerCoilR, center.y - outerCoilR),
-                        size = Size(outerCoilR * 2f, outerCoilR * 2f),
-                        style = Stroke(width = cableW, cap = StrokeCap.Round),
-                    )
-
-                    // Second inner wrap resting at upper-right (~235°).
-                    val loop2 = ((w - 0.5f) * 2f).coerceIn(0f, 1f)
-                    if (loop2 > 0f) {
-                        drawArc(
-                            color = HEAR_LOGO_RED,
-                            startAngle = 90f,
-                            sweepAngle = 235f * loop2,
-                            useCenter = false,
-                            topLeft = Offset(center.x - innerCoilR, center.y - innerCoilR),
-                            size = Size(innerCoilR * 2f, innerCoilR * 2f),
-                            style = Stroke(width = cableW, cap = StrokeCap.Round),
-                        )
+                    // Fading muted logo rotating out.
+                    if (outAlpha > 0.01f) {
+                        withTransform({
+                            rotate(90f * q, pivot = Offset(360f, 350f))
+                            scale(1f - 0.4f * q, 1f - 0.4f * q, pivot = Offset(360f, 350f))
+                        }) {
+                            drawVideoLogo(HEAR_GRAY, HEAR_GRAY, alpha = outAlpha)
+                        }
                     }
 
-                    // Leading 3.5mm plug tip + white version tag riding cleanly along the cable head.
-                    val activeR = if (w < 0.5f) outerCoilR else innerCoilR
-                    val activeAngleDeg = if (w < 0.5f) 90f + 360f * loop1 else 90f + 235f * loop2
-                    val rad = activeAngleDeg * (PI / 180.0)
-                    val tipPos = Offset(
-                        center.x + (cos(rad) * activeR).toFloat(),
-                        center.y + (sin(rad) * activeR).toFloat(),
-                    )
-                    withTransform({
-                        rotate(degrees = activeAngleDeg + 180f, pivot = tipPos)
-                    }) {
-                        drawJackPlug(
-                            tipTopCenter = tipPos,
-                            bodyColor = HEAR_LOGO_RED,
-                            cableHeight = 0f,
-                            fadeCable = false,
-                        )
+                    // True geometric morph: circle closes 50%→100% + 2 cups become 8 gear teeth + red ear stays upright!
+                    if (inAlpha > 0.01f) {
+                        withTransform({
+                            rotate(180f * q, pivot = Offset(360f, 350f))
+                        }) {
+                            val ringSweep = 360f * lerpF(0.5f, 1f, q)
+                            drawArc(
+                                color = Color.White.copy(alpha = inAlpha),
+                                startAngle = 180f,
+                                sweepAngle = ringSweep,
+                                useCenter = false,
+                                topLeft = Offset(360f - 150f, 350f - 150f),
+                                size = Size(300f, 300f),
+                                style = Stroke(width = 40f),
+                            )
+
+                            for (i in 0 until 8) {
+                                val a = i * 45f
+                                val cup = a % 180f == 0f
+                                val w = lerpF(if (cup) 60f else 0f, 52f, q)
+                                val h = lerpF(if (cup) 141f else 0f, 58f, q)
+                                val r = lerpF(if (cup) 175f else 150f, 185f, q)
+                                val rx = lerpF(30f, 10f, q)
+                                if (w > 0.5f && h > 0.5f) {
+                                    rotate(degrees = a + 90f, pivot = Offset(360f, 350f)) {
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = inAlpha),
+                                            topLeft = Offset(360f - w / 2f, 350f - r - h / 2f),
+                                            size = Size(w, h),
+                                            cornerRadius = CornerRadius(rx, rx),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Red ear counter-rotates upright and scales right into the gear center!
+                            val earScale = lerpF(1f, 0.62f, q)
+                            withTransform({
+                                translate(left = 360f, top = 350f)
+                                rotate(degrees = -180f * q, pivot = Offset.Zero)
+                                scale(earScale, earScale, pivot = Offset.Zero)
+                                translate(left = -366f, top = -375f)
+                            }) {
+                                drawPath(
+                                    EAR_PATH,
+                                    HEAR_LOGO_RED.copy(alpha = inAlpha),
+                                    style = Stroke(width = 30f, cap = StrokeCap.Round),
+                                )
+                            }
+                        }
                     }
-                    // Tag sits neatly outside the coil near the plug head (NO "1" badge!).
-                    val tagDist = activeR + 30.dp.toPx()
-                    val tagPos = Offset(
-                        center.x + (cos(rad) * tagDist).toFloat(),
-                        center.y + (sin(rad) * tagDist).toFloat(),
-                    )
-                    drawCableTag(
-                        measurer = measurer,
-                        text = version,
-                        center = tagPos,
-                        rotationDeg = if (w > 0.7f) -26f else 0f,
-                    )
+
+                    // Exact spiral red cable winding around the Settings gear (NO "1" badge!).
+                    if (t > 1.7f) {
+                        val wu = segEase(t, 1.7f, 3.4f)
+                        val steps = (150 * wu).roundToInt().coerceAtLeast(1)
+                        val path = Path().apply { moveTo(360f, 760f) }
+                        var px = 360f
+                        var py = 760f
+                        var cx = 360f
+                        var cy = 760f
+                        for (i in 0..steps) {
+                            val sq = i / 150f
+                            val ang = (PI / 2.0) + sq * PI * 3.3
+                            val rad = 262f - 34f * sq
+                            val nx = 360f + (rad * cos(ang)).toFloat()
+                            val ny = 350f + (rad * sin(ang)).toFloat()
+                            if (i == steps - 1) { px = nx; py = ny }
+                            if (i == steps) { cx = nx; cy = ny }
+                            path.lineTo(nx, ny)
+                        }
+                        val headAng = (atan2(cy - py, cx - px) * 180.0 / PI).toFloat() + 90f
+                        drawCablePath(path)
+                        drawVideoJack(cx, cy, headAng)
+                        drawRibbonTag(measurer, cx, cy, 5f * sin(t * 3f), version, rotDeg = headAng, side = -1f)
+                    }
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Saved in Settings › Updates",
+            text = "Waiting in Settings › Updates",
             color = Color(0xFFB4B4BC),
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.alpha(captionAlpha.value),
+            modifier = Modifier.alpha(captionAlpha),
         )
     }
 }
@@ -881,52 +733,35 @@ internal fun InstallingSpinnerHero() {
         label = "angle",
     )
 
-    Canvas(modifier = Modifier.size(260.dp)) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension * 0.36f
-        val logoSize = size.minDimension * 0.56f
-
-        drawCircle(
-            color = Color.White.copy(alpha = 0.08f),
-            radius = r,
-            center = center,
-            style = Stroke(width = 4.dp.toPx()),
-        )
-        rotate(angle, pivot = center) {
-            drawArc(
-                color = HEAR_LOGO_RED,
-                startAngle = 0f,
-                sweepAngle = 100f,
-                useCenter = false,
-                topLeft = Offset(center.x - r, center.y - r),
-                size = Size(r * 2f, r * 2f),
-                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+    Canvas(modifier = Modifier.size(300.dp)) {
+        inVideoSpace {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = 240f,
+                center = Offset(360f, 355f),
+                style = Stroke(width = 10f),
             )
-            drawArc(
-                color = Color(0xFFFF6961).copy(alpha = 0.5f),
-                startAngle = 180f,
-                sweepAngle = 70f,
-                useCenter = false,
-                topLeft = Offset(center.x - r, center.y - r),
-                size = Size(r * 2f, r * 2f),
-                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
-            )
+            rotate(angle, pivot = Offset(360f, 355f)) {
+                drawArc(
+                    color = HEAR_LOGO_RED,
+                    startAngle = 0f,
+                    sweepAngle = 100f,
+                    useCenter = false,
+                    topLeft = Offset(120f, 115f),
+                    size = Size(480f, 480f),
+                    style = Stroke(width = 12f, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = Color(0xFFFF6961).copy(alpha = 0.5f),
+                    startAngle = 180f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    topLeft = Offset(120f, 115f),
+                    size = Size(480f, 480f),
+                    style = Stroke(width = 12f, cap = StrokeCap.Round),
+                )
+            }
+            drawVideoLogo(HEAR_LOGO_RED, Color.White)
         }
-        drawHearLogo(
-            phoneColor = HEAR_LOGO_RED,
-            earColor = Color.White,
-            boxSize = logoSize,
-            topLeft = Offset(center.x - logoSize / 2f, center.y - logoSize / 2f),
-        )
     }
-}
-
-private fun lerpColor(start: Color, end: Color, fraction: Float): Color {
-    val t = fraction.coerceIn(0f, 1f)
-    return Color(
-        red = start.red + (end.red - start.red) * t,
-        green = start.green + (end.green - start.green) * t,
-        blue = start.blue + (end.blue - start.blue) * t,
-        alpha = start.alpha + (end.alpha - start.alpha) * t,
-    )
 }
