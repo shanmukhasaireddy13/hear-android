@@ -2,13 +2,7 @@ package io.github.grapedjuice.ytmrs.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
-import android.net.Uri
 import android.text.format.Formatter
-import android.view.Surface
-import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +27,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,10 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.update.ReleaseNotes
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateProblem
@@ -80,20 +69,20 @@ import io.github.grapedjuice.ytmrs.player.UpdateState
 import io.github.grapedjuice.ytmrs.player.Updates
 import kotlin.math.roundToInt
 
-// Matches the rendered corner pixels (#0C0C0C) of res/raw/hear_update.mp4 so every state stays seamless.
 private val UPDATE_BG = Color(0xFF0C0C0C)
 private val UPDATE_RED = Color(0xFFFF3B30)
 private val UPDATE_GREEN = Color(0xFF30D158)
 private val UPDATE_ERROR = Color(0xFFFF453A)
 
 /**
- * Full-screen update experience driven by one continuous Hear logo + 3.5mm audio jack story:
- * - Available: hovering jack carrying `vX.Y.Z` tag; snaps into the logo when Update now is tapped.
- * - Downloading: looping `res/raw/hear_update.mp4` hero animation + live Compose progress bar.
- * - Ready: jack unplugs, Hear logo pops vibrant red with glossy shine sweep + verified badge.
+ * Full-screen update experience driven by one continuous Hear logo + 3.5mm audio jack story
+ * inspired by `hear_update_full.mp4` (see [UpdateAnimations.kt]):
+ * - Available: muted logo + hovering jack carrying white `X.Y.Z` tag; snaps in on tap.
+ * - Downloading: plugged-in jack + pulsing waveform + live bottom-to-top logo fill (`done / total`).
+ * - Ready: jack unplugs, vibrant red logo pops with shine sweep, soundwave arcs, and sparkle burst.
  * - Installing: rotating dual-arc spinner around the Hear logo.
- * - Failed: jack snaps in half with sparks and logo drains back to muted gray.
- * - Maybe later: logo morphs into Settings gear and the jack winds around it before closing.
+ * - Failed: wire breaks cleanly once with tilted white `FAILED` tag.
+ * - Maybe later: headphones morph into solid white Settings gear (red ear inside) and cable winds twice.
  */
 @Composable
 internal fun UpdateOverlayHost(
@@ -251,10 +240,14 @@ internal fun FullScreenUpdateView(
             ) {
                 when {
                     windingToSettings -> LaterWindToSettingsHero(
+                        version = version,
                         onFinished = if (startInLater) null else onDismiss,
                     )
-                    state is UpdateState.Downloading -> DownloadingVideoHero()
-                    state is UpdateState.Ready -> ReadyUnplugFreshHero()
+                    state is UpdateState.Downloading -> DownloadingJackHero(
+                        version = version,
+                        progress = if (state.total > 0L) (state.done.toFloat() / state.total.toFloat()).coerceIn(0f, 1f) else 0f,
+                    )
+                    state is UpdateState.Ready -> ReadyUnplugFreshHero(version = version)
                     state is UpdateState.Installing -> InstallingSpinnerHero()
                     state is UpdateState.Failed -> FailedBrokenJackHero()
                     else -> AvailableJackHero(
@@ -548,76 +541,6 @@ internal fun FullScreenUpdateView(
     }
 }
 
-/**
- * Downloading state: full edge-to-edge looping `res/raw/hear_update.mp4` hero animation
- * (audio jack plugs in, equalizer pulses, headphones fill red).
- */
-@Composable
-private fun DownloadingVideoHero() {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val holder = remember { UpdateVideoHolder() }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> holder.resume()
-                Lifecycle.Event.ON_PAUSE -> holder.pause()
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            holder.release()
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f),
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    isOpaque = true
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                            holder.start(ctx, st, R.raw.hear_update, this@apply)
-                        }
-
-                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                            holder.updateTransform(this@apply, width, height)
-                        }
-
-                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            holder.release()
-                            return true
-                        }
-
-                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-                    }
-                }
-            },
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(40.dp)
-                .background(Brush.verticalGradient(listOf(UPDATE_BG, Color.Transparent))),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(44.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, UPDATE_BG))),
-        )
-    }
-}
-
 @Composable
 private fun UpdateDownloadProgress(context: Context, done: Long, total: Long) {
     val hasTotal = total > 0L
@@ -721,86 +644,3 @@ private fun updateFailureText(context: Context, problem: UpdateProblem): String 
         UpdateProblem.Install -> R.string.update_problem_install
     },
 )
-
-private class UpdateVideoHolder {
-    private var player: MediaPlayer? = null
-    private var surface: Surface? = null
-    private var prepared = false
-    private var videoW = 720
-    private var videoH = 720
-
-    fun start(
-        context: Context,
-        st: SurfaceTexture,
-        rawRes: Int,
-        view: TextureView,
-    ) {
-        release()
-        val s = Surface(st)
-        surface = s
-        val mp = MediaPlayer()
-        try {
-            mp.setDataSource(context, Uri.parse("android.resource://${context.packageName}/$rawRes"))
-            mp.setSurface(s)
-            mp.isLooping = true
-            mp.setVolume(0f, 0f)
-            mp.setOnVideoSizeChangedListener { _, w, h ->
-                if (w > 0 && h > 0) {
-                    videoW = w
-                    videoH = h
-                    if (view.width > 0 && view.height > 0) updateTransform(view, view.width, view.height)
-                }
-            }
-            mp.setOnPreparedListener { ready ->
-                prepared = true
-                if (ready.videoWidth > 0 && ready.videoHeight > 0) {
-                    videoW = ready.videoWidth
-                    videoH = ready.videoHeight
-                }
-                if (view.width > 0 && view.height > 0) updateTransform(view, view.width, view.height)
-                try { ready.start() } catch (_: Exception) {}
-            }
-            mp.prepareAsync()
-            player = mp
-        } catch (_: Exception) {
-            try { mp.release() } catch (_: Exception) {}
-            prepared = false
-        }
-    }
-
-    fun updateTransform(view: TextureView, viewW: Int, viewH: Int) {
-        if (viewW <= 0 || viewH <= 0 || videoW <= 0 || videoH <= 0) return
-        val viewRatio = viewW.toFloat() / viewH.toFloat()
-        val videoRatio = videoW.toFloat() / videoH.toFloat()
-        val scaleX: Float
-        val scaleY: Float
-        if (videoRatio > viewRatio) {
-            scaleX = 1f
-            scaleY = viewRatio / videoRatio
-        } else {
-            scaleX = videoRatio / viewRatio
-            scaleY = 1f
-        }
-        view.setTransform(Matrix().apply { setScale(scaleX, scaleY, viewW / 2f, viewH / 2f) })
-    }
-
-    fun resume() {
-        if (prepared) {
-            try { player?.let { if (!it.isPlaying) it.start() } } catch (_: Exception) {}
-        }
-    }
-
-    fun pause() {
-        if (prepared) {
-            try { player?.let { if (it.isPlaying) it.pause() } } catch (_: Exception) {}
-        }
-    }
-
-    fun release() {
-        prepared = false
-        try { player?.release() } catch (_: Exception) {}
-        player = null
-        try { surface?.release() } catch (_: Exception) {}
-        surface = null
-    }
-}
