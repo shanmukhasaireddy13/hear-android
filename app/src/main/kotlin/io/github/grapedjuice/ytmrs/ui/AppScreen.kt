@@ -200,6 +200,7 @@ fun AppScreen(model: AppModel, player: PlayerController) {
     val context = LocalContext.current
     val state by player.state.collectAsState()
     var showGetStarted by remember { mutableStateOf(!GetStartedPrefs.hasSeen(context)) }
+    var showUpdateOverlay by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         AppLook(model, state) { AppContent(model, player, state) }
         GetStartedOverlay(
@@ -214,11 +215,17 @@ fun AppScreen(model: AppModel, player: PlayerController) {
                 model.nav.push(Route.Import)
             },
         )
+        UpdateOverlayHost(
+            model = model,
+            isPlaying = state.playWhenReady,
+            blocked = showGetStarted,
+            onVisibilityChanged = { showUpdateOverlay = it },
+        )
         SharePromptHost(
             model = model,
             mediaId = state.mediaId,
             isPlaying = state.isPlaying,
-            blocked = showGetStarted,
+            blocked = showGetStarted || showUpdateOverlay,
         )
     }
 }
