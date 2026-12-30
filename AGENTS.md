@@ -2,6 +2,11 @@
 
 Android music player forked from `aeri-mobile` (`app.hear.music`, repo `shanmukhasaireddy13/hear-android`).
 
+## UI & Design Rules
+- Read [`DESIGN.md`](DESIGN.md) before creating or editing any screen, overlay, button layout, or animation.
+- **Main rule:** One action, one control — never put multiple buttons or text elements for the same use case on one screen (for example, no top-right **Later**/**Hide**/**Not now** pill alongside a bottom **Maybe later**/**Continue in background** button).
+- Verify visual changes on **`Hear Dev`** with `scripts/preview-screen.ps1` and inspect the real-device screenshots (check duplicate controls, video background hex seams, and `logcat`).
+
 ## Environment & Tooling
 - **Java 21 is required** for Android SDK 37 and Robolectric tests. Use Android Studio's bundled JDK:
   `C:\Program Files\Android\Android Studio\jbr` (User `JAVA_HOME` is set to this path).

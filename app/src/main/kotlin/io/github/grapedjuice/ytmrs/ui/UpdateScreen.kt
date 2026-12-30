@@ -80,9 +80,10 @@ import io.github.grapedjuice.ytmrs.player.UpdateState
 import io.github.grapedjuice.ytmrs.player.Updates
 import kotlin.math.roundToInt
 
-// Matches the corner pixels (#0A0A0A) of res/raw/hear_update.mp4 so the animation melts seamlessly.
-private val UPDATE_BG = Color(0xFF0A0A0A)
+// Matches the rendered corner pixels (#0C0C0C) of res/raw/hear_update.mp4 so the animation melts seamlessly.
+private val UPDATE_BG = Color(0xFF0C0C0C)
 private val UPDATE_RED = Color(0xFFFF3B30)
+private const val READY_LIT_FRAME_MS = 3500L
 
 /**
  * Full-screen update experience shown when a newer Hear release is available or ready to install.
@@ -206,8 +207,16 @@ internal fun FullScreenUpdateView(
         }
     }
 
-    val isDownloading = state is UpdateState.Downloading
     val plainNotes = remember(notes) { ReleaseNotes.plain(notes).trim() }
+    val videoMode = when (state) {
+        is UpdateState.Ready -> VideoMode.HoldLit
+        is UpdateState.Failed -> VideoMode.HoldMuted
+        else -> VideoMode.Loop
+    }
+
+    LaunchedEffect(videoMode) {
+        holder.setMode(videoMode)
+    }
 
     Box(
         modifier = Modifier
@@ -222,20 +231,19 @@ internal fun FullScreenUpdateView(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top bar: version pill + subtle dismiss action.
-            Row(
+            // Top version badge (dismiss lives once at the bottom — no duplicate controls).
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(UPDATE_RED.copy(alpha = 0.14f))
                         .border(1.dp, UPDATE_RED.copy(alpha = 0.35f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = "v${updates.version} → v$version",
@@ -244,23 +252,9 @@ internal fun FullScreenUpdateView(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.09f))
-                        .clickable(role = Role.Button, onClick = onDismiss)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = if (isDownloading) "Hide" else "Later",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
             }
 
-            // Hero animation: res/raw/hear_update.mp4 seamlessly blended into UPDATE_BG.
+            // Hero animation: full edge-to-edge res/raw/hear_update.mp4 seamlessly blended into UPDATE_BG.
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -269,7 +263,7 @@ internal fun FullScreenUpdateView(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.92f)
+                        .fillMaxWidth()
                         .aspectRatio(1f),
                 ) {
                     AndroidView(
@@ -279,7 +273,7 @@ internal fun FullScreenUpdateView(
                                 isOpaque = true
                                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                                        holder.start(ctx, st, R.raw.hear_update, this@apply)
+                                        holder.start(ctx, st, R.raw.hear_update, this@apply, videoMode)
                                     }
 
                                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -688,10 +682,13 @@ private fun updateFailureText(context: Context, problem: UpdateProblem): String 
     },
 )
 
+private enum class VideoMode { Loop, HoldLit, HoldMuted }
+
 private class UpdateVideoHolder {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
     private var prepared = false
+    private var mode = VideoMode.Loop
     private var videoW = 720
     private var videoH = 720
 
@@ -700,15 +697,17 @@ private class UpdateVideoHolder {
         st: SurfaceTexture,
         rawRes: Int,
         view: TextureView,
+        initialMode: VideoMode,
     ) {
         release()
+        mode = initialMode
         val s = Surface(st)
         surface = s
         val mp = MediaPlayer()
         try {
             mp.setDataSource(context, Uri.parse("android.resource://${context.packageName}/$rawRes"))
             mp.setSurface(s)
-            mp.isLooping = true
+            mp.isLooping = initialMode == VideoMode.Loop
             mp.setVolume(0f, 0f)
             mp.setOnVideoSizeChangedListener { _, w, h ->
                 if (w > 0 && h > 0) {
@@ -724,7 +723,7 @@ private class UpdateVideoHolder {
                     videoH = ready.videoHeight
                 }
                 if (view.width > 0 && view.height > 0) updateTransform(view, view.width, view.height)
-                try { ready.start() } catch (_: Exception) {}
+                applyMode(ready)
             }
             mp.prepareAsync()
             player = mp
@@ -732,6 +731,34 @@ private class UpdateVideoHolder {
             try { mp.release() } catch (_: Exception) {}
             prepared = false
         }
+    }
+
+    fun setMode(next: VideoMode) {
+        if (mode == next) return
+        mode = next
+        val mp = player ?: return
+        if (prepared) applyMode(mp)
+    }
+
+    private fun applyMode(mp: MediaPlayer) {
+        try {
+            when (mode) {
+                VideoMode.Loop -> {
+                    mp.isLooping = true
+                    if (!mp.isPlaying) mp.start()
+                }
+                VideoMode.HoldLit -> {
+                    mp.isLooping = false
+                    if (mp.isPlaying) mp.pause()
+                    mp.seekTo(READY_LIT_FRAME_MS, MediaPlayer.SEEK_CLOSEST)
+                }
+                VideoMode.HoldMuted -> {
+                    mp.isLooping = false
+                    if (mp.isPlaying) mp.pause()
+                    mp.seekTo(0L, MediaPlayer.SEEK_CLOSEST)
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     fun updateTransform(view: TextureView, viewW: Int, viewH: Int) {
@@ -751,7 +778,7 @@ private class UpdateVideoHolder {
     }
 
     fun resume() {
-        if (prepared) {
+        if (prepared && mode == VideoMode.Loop) {
             try { player?.let { if (!it.isPlaying) it.start() } } catch (_: Exception) {}
         }
     }

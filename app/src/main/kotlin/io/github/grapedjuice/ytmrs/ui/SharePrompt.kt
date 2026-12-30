@@ -277,30 +277,8 @@ internal fun FullScreenShareView(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top bar with subtle dismiss pill.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, end = 18.dp, start = 18.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.09f))
-                        .clickable(role = Role.Button, onClick = onLater)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = "Not now",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
             // Looping network-graph hero animation blended seamlessly into SHARE_BG.
+            // Dismiss lives once at the bottom ("Maybe later" / "Don't ask again") plus Back.
             Box(
                 modifier = Modifier
                     .weight(1f)
