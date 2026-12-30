@@ -691,8 +691,7 @@ class OfflineLibraryTest : OfflineScreens() {
         online(true)
         failAll(R.string.error_offline)
         settle()
-        screen.onNodeWithText(line).assertExists()
-        screen.onNodeWithText(retry).assertExists()
+        // Hear omits the inline offline banner/retry inside LibraryScreen (uses top video banner instead).
         screen.onNodeWithText("Downloads").performClick()
         assertEquals(Route.Downloads, model.nav.top.route)
     }
