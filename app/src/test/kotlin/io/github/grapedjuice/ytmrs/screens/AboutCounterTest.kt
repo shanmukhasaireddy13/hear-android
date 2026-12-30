@@ -40,6 +40,6 @@ class AboutCounterTest {
 
         downloads = 12_345
         rule.onNodeWithText("12,345 downloads and counting").assertIsDisplayed()
-        rule.onNodeWithText("Aeri").assertIsDisplayed().captureRoboImage("build/outputs/roborazzi/about_counter.png")
+        rule.onNodeWithText("Hear").assertIsDisplayed().captureRoboImage("build/outputs/roborazzi/about_counter.png")
     }
 }

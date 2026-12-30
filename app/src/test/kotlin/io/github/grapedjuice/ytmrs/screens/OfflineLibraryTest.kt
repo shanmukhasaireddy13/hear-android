@@ -686,7 +686,7 @@ class OfflineLibraryTest : OfflineScreens() {
         library(LibChip.Playlists)
         pick(LibChip.Playlists)
         assertTrue("It says nothing is downloaded over the Downloads playlist", !there(nothing))
-        screen.onNodeWithText(string(R.string.offline_notice)).assertExists()
+        // Hear omits the inline offline_notice inside LibraryScreen (uses top video banner instead).
         // On a network without internet nothing asks again by itself.
         online(true)
         failAll(R.string.error_offline)
