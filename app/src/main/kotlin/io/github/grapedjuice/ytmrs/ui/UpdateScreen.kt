@@ -13,18 +13,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,9 +44,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -56,9 +64,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -78,17 +96,26 @@ import io.github.grapedjuice.ytmrs.innertube.update.ReleaseNotes
 import io.github.grapedjuice.ytmrs.innertube.update.UpdateProblem
 import io.github.grapedjuice.ytmrs.player.UpdateState
 import io.github.grapedjuice.ytmrs.player.Updates
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-// Matches the rendered corner pixels (#0C0C0C) of res/raw/hear_update.mp4 so the animation melts seamlessly.
+// Matches the rendered corner pixels (#0C0C0C) of res/raw/hear_update.mp4 so every state stays seamless.
 private val UPDATE_BG = Color(0xFF0C0C0C)
 private val UPDATE_RED = Color(0xFFFF3B30)
-private const val READY_LIT_FRAME_MS = 3500L
+private val UPDATE_GREEN = Color(0xFF30D158)
+private val UPDATE_ERROR = Color(0xFFFF453A)
 
 /**
  * Full-screen update experience shown when a newer Hear release is available or ready to install.
- * Uses the looping `res/raw/hear_update.mp4` hero animation paired with a real-time Compose
- * progress bar driven directly by [UpdateState.Downloading].
+ * Each state has its own distinct animation:
+ * - Available: floating Hear emblem with pulsing beacon rings and bouncing download arrow.
+ * - Downloading: looping `res/raw/hear_update.mp4` hero animation + live Compose progress bar.
+ * - Ready: spring-drawn verified checkmark ring with celebratory radial burst.
+ * - Installing: rotating dual-arc red ring around the Hear emblem.
+ * - Failed: damped shake alert ring with drawn exclamation mark.
  */
 @Composable
 internal fun UpdateOverlayHost(
@@ -116,7 +143,6 @@ internal fun UpdateOverlayHost(
         onVisibilityChanged(shouldShow)
     }
 
-    // Back from Android's unknown-sources permission page: resume installing right away.
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (!updates.needsAllowing()) updates.install()
     }
@@ -134,7 +160,6 @@ internal fun UpdateOverlayHost(
         keepOpenForDownload = false
     }
 
-    // Let Updates know the user is watching while this screen is visible so notifications stay quiet.
     DisposableEffect(shouldShow, updates) {
         if (shouldShow) updates.watching = true
         onDispose {
@@ -159,9 +184,7 @@ internal fun UpdateOverlayHost(
                 keepOpenForDownload = true
                 updates.download()
             },
-            onCancel = {
-                updates.cancelDownload()
-            },
+            onCancel = { updates.cancelDownload() },
             onInstall = { startInstall() },
             onSkip = {
                 updates.skip()
@@ -188,34 +211,18 @@ internal fun FullScreenUpdateView(
     notes: String,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val holder = remember { UpdateVideoHolder() }
     var confirmPause by remember(version, state is UpdateState.Ready) { mutableStateOf(false) }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> holder.resume()
-                Lifecycle.Event.ON_PAUSE -> holder.pause()
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            holder.release()
-        }
-    }
-
     val plainNotes = remember(notes) { ReleaseNotes.plain(notes).trim() }
-    val videoMode = when (state) {
-        is UpdateState.Ready -> VideoMode.HoldLit
-        is UpdateState.Failed -> VideoMode.HoldMuted
-        else -> VideoMode.Loop
-    }
 
-    LaunchedEffect(videoMode) {
-        holder.setMode(videoMode)
+    val badgeColor = when (state) {
+        is UpdateState.Ready -> UPDATE_GREEN
+        is UpdateState.Failed -> UPDATE_ERROR
+        else -> UPDATE_RED
+    }
+    val badgeTextColor = when (state) {
+        is UpdateState.Ready -> Color(0xFF5EE880)
+        is UpdateState.Failed -> Color(0xFFFF6E66)
+        else -> Color(0xFFFF6961)
     }
 
     Box(
@@ -231,7 +238,7 @@ internal fun FullScreenUpdateView(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top version badge (dismiss lives once at the bottom — no duplicate controls).
+            // Top version badge (dismiss lives once at the bottom — DESIGN.md Rule #1).
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -241,74 +248,36 @@ internal fun FullScreenUpdateView(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(UPDATE_RED.copy(alpha = 0.14f))
-                        .border(1.dp, UPDATE_RED.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .background(badgeColor.copy(alpha = 0.14f))
+                        .border(1.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = "v${updates.version} → v$version",
-                        color = Color(0xFFFF6961),
+                        color = badgeTextColor,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
 
-            // Hero animation: full edge-to-edge res/raw/hear_update.mp4 seamlessly blended into UPDATE_BG.
+            // State-specific hero animation.
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
-                ) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            TextureView(ctx).apply {
-                                isOpaque = true
-                                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                                        holder.start(ctx, st, R.raw.hear_update, this@apply, videoMode)
-                                    }
-
-                                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                                        holder.updateTransform(this@apply, width, height)
-                                    }
-
-                                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                        holder.release()
-                                        return true
-                                    }
-
-                                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-                                }
-                            }
-                        },
-                    )
-                    // Soft top/bottom edge fades so the square video melts cleanly into the canvas.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .background(Brush.verticalGradient(listOf(UPDATE_BG, Color.Transparent))),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, UPDATE_BG))),
-                    )
+                when (state) {
+                    is UpdateState.Downloading -> DownloadingVideoHero()
+                    is UpdateState.Ready -> ReadyCheckmarkHero()
+                    is UpdateState.Installing -> InstallingSpinnerHero()
+                    is UpdateState.Failed -> FailedAlertHero()
+                    else -> AvailableBeaconHero()
                 }
             }
 
-            // Bottom details, real-time progress bar, and primary actions.
+            // Bottom details, real-time progress bar, and one button per distinct action.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -387,7 +356,7 @@ internal fun FullScreenUpdateView(
                                 .fillMaxWidth()
                                 .height(56.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(UPDATE_RED)
+                                .background(UPDATE_GREEN)
                                 .clickable(role = Role.Button) {
                                     if (isPlaying && !confirmPause) confirmPause = true else onInstall()
                                 },
@@ -395,7 +364,7 @@ internal fun FullScreenUpdateView(
                         ) {
                             Text(
                                 text = if (confirmPause) "Pause & install" else "Install now",
-                                color = Color.White,
+                                color = Color(0xFF061A0B),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -578,6 +547,455 @@ internal fun FullScreenUpdateView(
     }
 }
 
+/**
+ * Available state: floating Hear emblem with two expanding radar beacon rings
+ * and a softly bouncing download arrow badge below.
+ */
+@Composable
+private fun AvailableBeaconHero() {
+    val inf = rememberInfiniteTransition(label = "availableBeacon")
+    val ring1 by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "ring1",
+    )
+    val ring2 by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(2400, easing = FastOutSlowInEasing),
+            RepeatMode.Restart,
+            initialStartOffset = androidx.compose.animation.core.StartOffset(1200),
+        ),
+        label = "ring2",
+    )
+    val floatY by inf.animateFloat(
+        initialValue = -7f,
+        targetValue = 7f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "floatY",
+    )
+    val arrowBounce by inf.animateFloat(
+        initialValue = -3f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(tween(820, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "arrowBounce",
+    )
+
+    Box(
+        modifier = Modifier.size(300.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxR = size.minDimension * 0.48f
+            val baseR = size.minDimension * 0.24f
+
+            // Ambient red halo glow.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(UPDATE_RED.copy(alpha = 0.22f), Color.Transparent),
+                    center = center,
+                    radius = maxR * 0.9f,
+                ),
+                radius = maxR * 0.9f,
+                center = center,
+            )
+
+            // Expanding beacon rings.
+            listOf(ring1, ring2).forEach { p ->
+                val radius = baseR + (maxR - baseR) * p
+                val alpha = (1f - p) * 0.55f
+                drawCircle(
+                    color = UPDATE_RED.copy(alpha = alpha),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = (3.5f - p * 2f).dp.toPx()),
+                )
+            }
+
+            // Crisp static inner ring holding the Hear emblem.
+            drawCircle(
+                color = Color(0xFF1A1414),
+                radius = baseR,
+                center = center,
+            )
+            drawCircle(
+                color = UPDATE_RED.copy(alpha = 0.45f),
+                radius = baseR,
+                center = center,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+
+        // Floating Hear logo centered inside the beacon.
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "Hear",
+            modifier = Modifier
+                .size(96.dp)
+                .offset(y = floatY.dp)
+                .scale(1.38f),
+        )
+
+        // Bouncing download-arrow badge anchored to the lower edge of the inner ring.
+        Box(
+            modifier = Modifier
+                .offset(y = (76f + arrowBounce).dp)
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(UPDATE_RED)
+                .border(3.dp, UPDATE_BG, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawLine(Color.White, Offset(w / 2f, h * 0.16f), Offset(w / 2f, h * 0.78f), stroke.width, StrokeCap.Round)
+                val chevron = Path().apply {
+                    moveTo(w * 0.22f, h * 0.52f)
+                    lineTo(w / 2f, h * 0.80f)
+                    lineTo(w * 0.78f, h * 0.52f)
+                }
+                drawPath(chevron, Color.White, style = stroke)
+            }
+        }
+    }
+}
+
+/**
+ * Downloading state: full edge-to-edge looping `res/raw/hear_update.mp4` hero animation
+ * (audio jack plugs in, equalizer pulses, headphones fill red).
+ */
+@Composable
+private fun DownloadingVideoHero() {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val holder = remember { UpdateVideoHolder() }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> holder.resume()
+                Lifecycle.Event.ON_PAUSE -> holder.pause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            holder.release()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f),
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    isOpaque = true
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                            holder.start(ctx, st, R.raw.hear_update, this@apply)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                            holder.updateTransform(this@apply, width, height)
+                        }
+
+                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            holder.release()
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                    }
+                }
+            },
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(40.dp)
+                .background(Brush.verticalGradient(listOf(UPDATE_BG, Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(44.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, UPDATE_BG))),
+        )
+    }
+}
+
+/**
+ * Ready state: emerald circle draws itself, pops gently with a spring, draws a crisp
+ * checkmark, and fires a clean radial confetti/particle burst around the ring.
+ */
+@Composable
+private fun ReadyCheckmarkHero() {
+    val ringDraw = remember { Animatable(0f) }
+    val popScale = remember { Animatable(0.76f) }
+    val checkDraw = remember { Animatable(0f) }
+    val burst = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        ringDraw.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        popScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow))
+    }
+    LaunchedEffect(Unit) {
+        delay(280L)
+        checkDraw.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        delay(340L)
+        burst.animateTo(1f, tween(850, easing = FastOutSlowInEasing))
+    }
+
+    val inf = rememberInfiniteTransition(label = "readyGlow")
+    val glowPulse by inf.animateFloat(
+        initialValue = 0.16f,
+        targetValue = 0.30f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glowPulse",
+    )
+
+    Box(
+        modifier = Modifier.size(280.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                },
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val circleR = size.minDimension * 0.27f
+
+            // Soft breathing green halo.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(UPDATE_GREEN.copy(alpha = glowPulse), Color.Transparent),
+                    center = center,
+                    radius = size.minDimension * 0.49f,
+                ),
+                radius = size.minDimension * 0.49f,
+                center = center,
+            )
+
+            // Radial celebratory burst dots expanding and fading once verified.
+            val b = burst.value
+            if (b > 0f && b < 1f) {
+                val count = 12
+                val dotAlpha = (1f - b).coerceIn(0f, 1f)
+                for (i in 0 until count) {
+                    val angle = (i * 360f / count) * (PI / 180.0)
+                    val dist = circleR * 1.08f + circleR * 0.68f * b
+                    val dotR = (4.5f - b * 2.5f).dp.toPx()
+                    val pos = Offset(
+                        center.x + (cos(angle) * dist).toFloat(),
+                        center.y + (sin(angle) * dist).toFloat(),
+                    )
+                    val dotColor = if (i % 2 == 0) UPDATE_GREEN else Color(0xFF9BFFB3)
+                    drawCircle(dotColor.copy(alpha = dotAlpha), radius = dotR, center = pos)
+                }
+            }
+
+            // Soft translucent green disc behind checkmark.
+            drawCircle(
+                color = UPDATE_GREEN.copy(alpha = 0.14f * ringDraw.value),
+                radius = circleR,
+                center = center,
+            )
+
+            // Drawn outer stroke ring.
+            drawArc(
+                color = UPDATE_GREEN,
+                startAngle = -90f,
+                sweepAngle = 360f * ringDraw.value,
+                useCenter = false,
+                topLeft = Offset(center.x - circleR, center.y - circleR),
+                size = Size(circleR * 2f, circleR * 2f),
+                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
+            )
+
+            // Animated checkmark drawn in two smooth segments.
+            val c = checkDraw.value
+            if (c > 0f) {
+                val p1 = Offset(center.x - circleR * 0.36f, center.y + circleR * 0.02f)
+                val p2 = Offset(center.x - circleR * 0.08f, center.y + circleR * 0.30f)
+                val p3 = Offset(center.x + circleR * 0.40f, center.y - circleR * 0.24f)
+                val path = Path().apply {
+                    moveTo(p1.x, p1.y)
+                    val seg1 = (c / 0.42f).coerceIn(0f, 1f)
+                    lineTo(p1.x + (p2.x - p1.x) * seg1, p1.y + (p2.y - p1.y) * seg1)
+                    if (c > 0.42f) {
+                        val seg2 = ((c - 0.42f) / 0.58f).coerceIn(0f, 1f)
+                        lineTo(p2.x + (p3.x - p2.x) * seg2, p2.y + (p3.y - p2.y) * seg2)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = UPDATE_GREEN,
+                    style = Stroke(width = 7.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Installing state: Hear emblem encircled by a sleek rotating dual-arc spinner.
+ */
+@Composable
+private fun InstallingSpinnerHero() {
+    val inf = rememberInfiniteTransition(label = "installingSpin")
+    val angle by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+        label = "angle",
+    )
+
+    Box(
+        modifier = Modifier.size(260.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension * 0.30f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = r,
+                center = center,
+                style = Stroke(width = 4.dp.toPx()),
+            )
+            rotate(angle, pivot = center) {
+                drawArc(
+                    color = UPDATE_RED,
+                    startAngle = 0f,
+                    sweepAngle = 100f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - r, center.y - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = Color(0xFFFF6961).copy(alpha = 0.5f),
+                    startAngle = 180f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - r, center.y - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "Hear",
+            modifier = Modifier
+                .size(88.dp)
+                .scale(1.35f),
+        )
+    }
+}
+
+/**
+ * Failed state: damped horizontal shake on entry with a pulsing broken red ring
+ * and a drawn exclamation mark.
+ */
+@Composable
+private fun FailedAlertHero() {
+    val shakeX = remember { Animatable(0f) }
+    val ringFade = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        ringFade.animateTo(1f, tween(320))
+    }
+    LaunchedEffect(Unit) {
+        listOf(14f, -12f, 8f, -5f, 2f, 0f).forEach { target ->
+            shakeX.animateTo(target, tween(65, easing = FastOutSlowInEasing))
+        }
+    }
+
+    val inf = rememberInfiniteTransition(label = "failedPulse")
+    val pulseAlpha by inf.animateFloat(
+        initialValue = 0.10f,
+        targetValue = 0.22f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulseAlpha",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(280.dp)
+            .offset(x = shakeX.value.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val circleR = size.minDimension * 0.27f
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(UPDATE_ERROR.copy(alpha = pulseAlpha), Color.Transparent),
+                    center = center,
+                    radius = size.minDimension * 0.46f,
+                ),
+                radius = size.minDimension * 0.46f,
+                center = center,
+            )
+
+            drawCircle(
+                color = UPDATE_ERROR.copy(alpha = 0.12f * ringFade.value),
+                radius = circleR,
+                center = center,
+            )
+
+            // Broken 3-segment ring to signal an interrupted transfer.
+            val topLeft = Offset(center.x - circleR, center.y - circleR)
+            val arcSize = Size(circleR * 2f, circleR * 2f)
+            val ringStroke = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
+            listOf(-75f to 105f, 50f to 105f, 175f to 90f).forEach { (start, sweep) ->
+                drawArc(
+                    color = UPDATE_ERROR.copy(alpha = 0.90f * ringFade.value),
+                    startAngle = start,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = ringStroke,
+                )
+            }
+
+            // Crisp exclamation mark.
+            drawLine(
+                color = UPDATE_ERROR,
+                start = Offset(center.x, center.y - circleR * 0.40f),
+                end = Offset(center.x, center.y + circleR * 0.10f),
+                strokeWidth = 7.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = UPDATE_ERROR,
+                radius = 4.6.dp.toPx(),
+                center = Offset(center.x, center.y + circleR * 0.36f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun UpdateDownloadProgress(context: Context, done: Long, total: Long) {
     val hasTotal = total > 0L
@@ -682,13 +1100,10 @@ private fun updateFailureText(context: Context, problem: UpdateProblem): String 
     },
 )
 
-private enum class VideoMode { Loop, HoldLit, HoldMuted }
-
 private class UpdateVideoHolder {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
     private var prepared = false
-    private var mode = VideoMode.Loop
     private var videoW = 720
     private var videoH = 720
 
@@ -697,17 +1112,15 @@ private class UpdateVideoHolder {
         st: SurfaceTexture,
         rawRes: Int,
         view: TextureView,
-        initialMode: VideoMode,
     ) {
         release()
-        mode = initialMode
         val s = Surface(st)
         surface = s
         val mp = MediaPlayer()
         try {
             mp.setDataSource(context, Uri.parse("android.resource://${context.packageName}/$rawRes"))
             mp.setSurface(s)
-            mp.isLooping = initialMode == VideoMode.Loop
+            mp.isLooping = true
             mp.setVolume(0f, 0f)
             mp.setOnVideoSizeChangedListener { _, w, h ->
                 if (w > 0 && h > 0) {
@@ -723,7 +1136,7 @@ private class UpdateVideoHolder {
                     videoH = ready.videoHeight
                 }
                 if (view.width > 0 && view.height > 0) updateTransform(view, view.width, view.height)
-                applyMode(ready)
+                try { ready.start() } catch (_: Exception) {}
             }
             mp.prepareAsync()
             player = mp
@@ -731,34 +1144,6 @@ private class UpdateVideoHolder {
             try { mp.release() } catch (_: Exception) {}
             prepared = false
         }
-    }
-
-    fun setMode(next: VideoMode) {
-        if (mode == next) return
-        mode = next
-        val mp = player ?: return
-        if (prepared) applyMode(mp)
-    }
-
-    private fun applyMode(mp: MediaPlayer) {
-        try {
-            when (mode) {
-                VideoMode.Loop -> {
-                    mp.isLooping = true
-                    if (!mp.isPlaying) mp.start()
-                }
-                VideoMode.HoldLit -> {
-                    mp.isLooping = false
-                    if (mp.isPlaying) mp.pause()
-                    mp.seekTo(READY_LIT_FRAME_MS, MediaPlayer.SEEK_CLOSEST)
-                }
-                VideoMode.HoldMuted -> {
-                    mp.isLooping = false
-                    if (mp.isPlaying) mp.pause()
-                    mp.seekTo(0L, MediaPlayer.SEEK_CLOSEST)
-                }
-            }
-        } catch (_: Exception) {}
     }
 
     fun updateTransform(view: TextureView, viewW: Int, viewH: Int) {
@@ -778,7 +1163,7 @@ private class UpdateVideoHolder {
     }
 
     fun resume() {
-        if (prepared && mode == VideoMode.Loop) {
+        if (prepared) {
             try { player?.let { if (!it.isPlaying) it.start() } } catch (_: Exception) {}
         }
     }

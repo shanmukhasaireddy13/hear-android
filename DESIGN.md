@@ -20,10 +20,12 @@ Design rules for all Hear (`app.hear.music`) Android screens.
 ## Full-Screen Video & Motion
 - **Hybrid rule:** Use optimized silent H.264 MP4s (`-an -movflags +faststart`, ≤ 800 KB) for rich brand moments (`hear_get_started`, `hear_share_graph`, `hear_update`, `hear_offline`, `hear_reconnect`). Bind **real-time state** (download progress bars, `%`, byte counts) in Compose code — never bake fake progress into video.
 - **Seamless framing:** Full edge-to-edge width (`fillMaxWidth().aspectRatio(1f)` for square clips) inside `Modifier.weight(1f)`, with soft vertical gradient edge fades matching the exact video corner hex.
-- **Meaningful playback states:**
-  - In progress / waiting (`Available`, `Downloading`, `SharePrompt`): loop smoothly.
-  - Complete (`Ready`): hold on the celebratory lit frame so completion reads instantly and saves battery.
-  - Failed (`Failed`): hold on the muted resting frame — never show a celebratory frame for an error.
+- **Meaningful per-state animations:** Give each state its own distinct animation instead of freezing a different state's video frame:
+  - `Available`: floating Hear emblem with pulsing beacon rings and bouncing download arrow.
+  - `Downloading`: looping `hear_update.mp4` hero paired with live Compose progress bar (`%` and MB).
+  - `Ready`: spring-drawn emerald checkmark ring (`#30D158`) with radial burst dots and breathing glow.
+  - `Installing`: rotating dual-arc spinner around the Hear emblem.
+  - `Failed`: damped horizontal shake, broken alert ring (`#FF453A`), and exclamation glyph.
 - **Lifecycle:** Always pause `MediaPlayer` on `ON_PAUSE`, resume on `ON_RESUME` (only if looping), and release on dispose. Strip audio tracks (`-an`) and mute (`setVolume(0f, 0f)`) so music playback is never interrupted.
 
 ## Layout & Typography
