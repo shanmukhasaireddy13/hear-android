@@ -22,6 +22,7 @@ import io.github.grapedjuice.ytmrs.player.UpdateState
 import io.github.grapedjuice.ytmrs.player.Updates
 import io.github.grapedjuice.ytmrs.ui.FullScreenShareView
 import io.github.grapedjuice.ytmrs.ui.FullScreenUpdateView
+import io.github.grapedjuice.ytmrs.ui.InstalledUpdateView
 import io.github.grapedjuice.ytmrs.ui.GetStartedOverlay
 import io.github.grapedjuice.ytmrs.ui.OfflinePullBanner
 import io.github.grapedjuice.ytmrs.ui.SHARE_PROMPTS
@@ -50,6 +51,11 @@ class ScreenPreviewActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Keep this preview visible during capture without changing the phone timeout.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.postDelayed({
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }, 30_000L)
 
         val screen = intent.getStringExtra("screen") ?: "update_available"
         val initialProgress = intent.getIntExtra("progress", 64).coerceIn(0, 100)
@@ -79,20 +85,25 @@ class ScreenPreviewActivity : ComponentActivity() {
                     onImportSpotify = { finish() },
                 )
 
+                "update_success" -> InstalledUpdateView("0.0.3", sampleUpdate.version) { finish() }
                 "offline_banner" -> Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0A))) {
                     OfflinePullBanner(offline = true, isPlaying = true)
                 }
 
                 else -> {
                     var pct by remember { mutableIntStateOf(initialProgress) }
-                    var mode by remember { mutableStateOf(screen) }
+                    var mode by remember { mutableStateOf(if (simulate && screen == "update_failed") "update_downloading" else screen) }
 
                     LaunchedEffect(simulate, mode) {
                         if (simulate && mode == "update_downloading") {
                             pct = 0
                             while (pct < 100) {
-                                delay(90L)
+                                delay(70L)
                                 pct = (pct + 2).coerceAtMost(100)
+                                if (screen == "update_failed" && pct >= initialProgress) {
+                                    mode = "update_failed"
+                                    return@LaunchedEffect
+                                }
                             }
                             delay(300L)
                             mode = "update_ready"

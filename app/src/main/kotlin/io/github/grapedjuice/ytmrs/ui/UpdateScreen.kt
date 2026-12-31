@@ -79,7 +79,8 @@ private val UPDATE_ERROR = Color(0xFFFF453A)
  * inspired by `hear_update_full.mp4` (see [UpdateAnimations.kt]):
  * - Available: muted logo + hovering jack carrying white `X.Y.Z` tag; snaps in on tap.
  * - Downloading: plugged-in jack + pulsing waveform + live bottom-to-top logo fill (`done / total`).
- * - Ready: jack unplugs, vibrant red logo pops with shine sweep, soundwave arcs, and sparkle burst.
+ * - Ready: keep the cable attached until Android replaces the app.
+ * - First launch after upgrade: the ear becomes the waveform and the version changes.
  * - Installing: rotating dual-arc spinner around the Hear logo.
  * - Failed: wire breaks cleanly once with tilted white `FAILED` tag.
  * - Maybe later: headphones morph into solid white Settings gear (red ear inside) and cable winds twice.
@@ -96,8 +97,10 @@ internal fun UpdateOverlayHost(
     var dismissedVersion by remember { mutableStateOf<String?>(null) }
     var keepOpenForDownload by remember { mutableStateOf(false) }
 
+    val previous by updates.previousVersion.collectAsState()
+    val celebrating = previous != null && !blocked
     val version = state.update?.version
-    val shouldShow = !blocked && version != null && version != dismissedVersion && when (state) {
+    val shouldShow = !blocked && !celebrating && version != null && version != dismissedVersion && when (state) {
         is UpdateState.Available -> true
         is UpdateState.Ready -> true
         is UpdateState.Downloading -> keepOpenForDownload
@@ -106,14 +109,15 @@ internal fun UpdateOverlayHost(
         else -> false
     }
 
-    LaunchedEffect(shouldShow) {
-        onVisibilityChanged(shouldShow)
+    LaunchedEffect(shouldShow, celebrating) {
+        onVisibilityChanged(shouldShow || celebrating)
     }
 
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (!updates.needsAllowing()) updates.install()
     }
     fun startInstall() {
+        keepOpenForDownload = true
         if (!updates.needsAllowing()) return updates.install()
         try {
             allow.launch(updates.allowPage())
@@ -135,6 +139,10 @@ internal fun UpdateOverlayHost(
     }
 
     BackHandler(enabled = shouldShow, onBack = dismiss)
+    if (celebrating) {
+        BackHandler { updates.acknowledgeUpgrade() }
+        InstalledUpdateView(previous.orEmpty(), updates.version, updates::acknowledgeUpgrade)
+    }
 
     AnimatedVisibility(
         visible = shouldShow,
@@ -165,6 +173,18 @@ internal fun UpdateOverlayHost(
 }
 
 @Composable
+internal fun InstalledUpdateView(previous: String, version: String, onFinished: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF0B0B0C)).blockPointers()
+            .statusBarsPadding().navigationBarsPadding()
+            .clickable(role = Role.Button, onClickLabel = "Continue", onClick = onFinished),
+        contentAlignment = Alignment.Center,
+    ) {
+        UpdateSuccessHero(previous, version, onFinished)
+    }
+}
+
+@Composable
 internal fun FullScreenUpdateView(
     updates: Updates,
     state: UpdateState,
@@ -182,6 +202,12 @@ internal fun FullScreenUpdateView(
     var confirmPause by remember(version, state is UpdateState.Ready) { mutableStateOf(false) }
     var pluggingIn by remember(version) { mutableStateOf(false) }
     var windingToSettings by remember(version, startInLater) { mutableStateOf(startInLater) }
+    var lastFill by remember(version) { mutableStateOf(0f) }
+    if (state is UpdateState.Downloading) {
+        androidx.compose.runtime.SideEffect {
+            lastFill = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
+        }
+    }
     val plainNotes = remember(notes) { ReleaseNotes.plain(notes).trim() }
 
     val badgeColor = when (state) {
@@ -247,9 +273,9 @@ internal fun FullScreenUpdateView(
                         version = version,
                         progress = if (state.total > 0L) (state.done.toFloat() / state.total.toFloat()).coerceIn(0f, 1f) else 0f,
                     )
-                    state is UpdateState.Ready -> ReadyUnplugFreshHero(version = version)
+                    state is UpdateState.Ready -> VerifiedJackHero(version)
                     state is UpdateState.Installing -> InstallingSpinnerHero()
-                    state is UpdateState.Failed -> FailedBrokenJackHero()
+                    state is UpdateState.Failed -> FailedBrokenJackHero(version, lastFill)
                     else -> AvailableJackHero(
                         version = version,
                         pluggingIn = pluggingIn,

@@ -51,6 +51,14 @@ class Updates private constructor(context: Context, val version: String) {
     private val _wifiOnly = MutableStateFlow(true)
     private val _channel = MutableStateFlow(UpdateChannel.Nightly)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    private val _previousVersion = MutableStateFlow<String?>(null)
+    val previousVersion = _previousVersion.asStateFlow()
+
+    fun acknowledgeUpgrade() {
+        _previousVersion.value = null
+        prefs.edit { remove(PREVIOUS_VERSION) }
+    }
+
     private val _confirm = MutableStateFlow<Intent?>(null)
 
     /** Look for new versions, and download them, by itself (on unless switched off). */
@@ -89,6 +97,18 @@ class Updates private constructor(context: Context, val version: String) {
         _channel.value = UpdateRules.channel(prefs.getString(CHANNEL, null), STABLE_AVAILABLE)
         // The switch there was before the channels.
         if (prefs.contains(OLD_TEST_BUILDS)) prefs.edit { remove(OLD_TEST_BUILDS) }
+        // The installer replaces this process. Only acknowledge a new running version,
+        // and keep the transition pending if a worker opens the app before the UI.
+        val previous = prefs.getString(LAST_VERSION, null)
+        if (previous != version) {
+            prefs.edit {
+                putString(LAST_VERSION, version)
+                if (previous != null && UpdateCheck.wanted(version, previous)) {
+                    putString(PREVIOUS_VERSION, previous)
+                } else remove(PREVIOUS_VERSION)
+            }
+        }
+        _previousVersion.value = prefs.getString(PREVIOUS_VERSION, null)
         val kept = kept()
         if (kept != null && UpdateCheck.wanted(kept.version, version)) {
             move(UpdateEvent.Kept(kept, isHere(kept)))
@@ -401,6 +421,8 @@ class Updates private constructor(context: Context, val version: String) {
         private const val CHECKED_AT = "checkedAt"
 
         /** The newer version the last check found. */
+        private const val LAST_VERSION = "runningVersion"
+        private const val PREVIOUS_VERSION = "upgradeFrom"
         private const val FOUND = "found"
 
         /** The checksum of its package, once that is downloaded and checked. */
