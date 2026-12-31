@@ -141,7 +141,7 @@ internal fun UpdateOverlayHost(
     BackHandler(enabled = shouldShow, onBack = dismiss)
     if (celebrating) {
         BackHandler { updates.acknowledgeUpgrade() }
-        InstalledUpdateView(previous.orEmpty(), updates.version, updates::acknowledgeUpgrade)
+        InstalledUpdateView(previous.orEmpty().ifEmpty { "Hear" }, updates.version, updates::acknowledgeUpgrade)
     }
 
     AnimatedVisibility(

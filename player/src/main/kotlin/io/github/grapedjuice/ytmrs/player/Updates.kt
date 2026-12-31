@@ -3,6 +3,7 @@ package io.github.grapedjuice.ytmrs.player
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.util.Log
@@ -32,6 +33,9 @@ import java.io.IOException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+
+internal fun isUpgrade(previous: String?, current: String, wasReplaced: () -> Boolean): Boolean =
+    if (previous == null) wasReplaced() else UpdateCheck.wanted(current, previous)
 
 /**
  * Updates the app from its GitHub releases. With "Automatic updates" on it looks once a day,
@@ -101,10 +105,20 @@ class Updates private constructor(context: Context, val version: String) {
         // and keep the transition pending if a worker opens the app before the UI.
         val previous = prefs.getString(LAST_VERSION, null)
         if (previous != version) {
+            // Releases through 0.0.3 did not record the running version. An empty
+            // source means Android confirmed a replacement but the old number is unknown.
+            val upgraded = isUpgrade(previous, version) {
+                try {
+                    val info = app.packageManager.getPackageInfo(app.packageName, 0)
+                    info.lastUpdateTime > info.firstInstallTime
+                } catch (_: PackageManager.NameNotFoundException) {
+                    false
+                }
+            }
             prefs.edit {
                 putString(LAST_VERSION, version)
-                if (previous != null && UpdateCheck.wanted(version, previous)) {
-                    putString(PREVIOUS_VERSION, previous)
+                if (upgraded) {
+                    putString(PREVIOUS_VERSION, previous.orEmpty())
                 } else remove(PREVIOUS_VERSION)
             }
         }

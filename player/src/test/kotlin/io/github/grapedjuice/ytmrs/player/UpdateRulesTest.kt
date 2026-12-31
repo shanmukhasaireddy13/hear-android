@@ -10,6 +10,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class UpdateRulesTest {
+    @Test
+    fun upgradeFromBeforeVersionTrackingUsesPackageHistoryOnlyWhenNeeded() {
+        assertFalse(isUpgrade(null, "0.0.4") { false })
+        assertTrue(isUpgrade(null, "0.0.4") { true })
+        assertFalse(isUpgrade("0.0.4", "0.0.4") { error("Already tracked") })
+        assertFalse(isUpgrade("0.0.5", "0.0.4") { true })
+        assertTrue(isUpgrade("0.0.3", "0.0.4") { false })
+    }
+
     private val one = Update("1.1.0", "https://github.com/a.apk", size = 100)
     private val two = Update("1.2.0", "https://github.com/b.apk", size = 200)
 
